@@ -12,7 +12,7 @@ A copy in every project would go out of date in each of them.
 
 ## Decision
 
-The program is in one place. A project gets its decisions, `docs/now.md` and a hook that checks them before a push.
+The program is in one place. A project gets the files of its type, such as code, tests and settings, together with its decisions, `docs/now.md` and a hook that checks the decisions before a push. It gets no part of the program.
 
 ## Consequences
 

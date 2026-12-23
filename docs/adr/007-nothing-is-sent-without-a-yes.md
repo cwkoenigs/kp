@@ -2,7 +2,9 @@
 
 ## Status
 
-proposed
+accepted
+
+Accepted on 2026-12-23 by Claude's recommendation, when Clark asked to move ahead. Open to change.
 
 ## Context
 

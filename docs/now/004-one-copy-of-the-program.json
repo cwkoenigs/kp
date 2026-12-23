@@ -1,8 +1,8 @@
 {
- "key": "b6c8a103",
- "line": "The program lives in one place, not copied into projects; a project gets only its decisions, `docs/now.md` and a hook that checks them before a push.",
+ "key": "ffcac7c0",
+ "line": "The program stays in one place; projects get only their type's files, decisions, `docs/now.md` and a pre-push hook that checks decisions, no program copy.",
  "changes": [],
  "after": null,
  "answered": [],
- "seen": "75ab0612 84d96c40 a6918468"
+ "seen": "75ab0612 7dacd7a5 84d96c40 a6918468"
 }
