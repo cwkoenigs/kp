@@ -1,23 +1,51 @@
 # core (the name is not decided)
 
-Creates a project, generates what goes in it, and curates it so it stays true.
+Creates a project, generates what goes in it, and curates its decisions so they stay true.
+
+## Start
+
+Once on each Mac, in this folder. It puts the command `core` in `~/.local/bin`, and `--uninstall` takes it away:
 
 ```bash
-./install                             # once on each Mac: puts the command core on the PATH. --uninstall takes it away
+./install
 ```
 
+Then, from anywhere:
+
 ```bash
-core create ~/dev/my-tool             # files, uv sync, first commit, first decisions, and a check before each push
-core create ~/dev/my-tool             # once more: finishes what is missing, rewrites nothing
+core create ~/dev/my-tool
+```
+
+It asks for the type of project, makes the files, installs the packages and makes a first commit. It pushes nothing. Run it again whenever you like: it finishes what is missing and rewrites nothing.
+
+## Build
+
+Open the project in your agent and say what it should do. The agent reads `AGENTS.md`, which sends it to `docs/now.md`: one line for each decision that holds.
+
+```bash
+cd ~/dev/my-tool && uv run pytest
+```
+
+## Decide
+
+When something is settled, or an earlier decision changes, write it as a new file in `docs/adr/` with the next number, or have the agent do it. Leave the old one as it is. Then, in the project:
+
+```bash
+core curate
+```
+
+It says what asking the model costs, about two cents for each new decision, and waits for a yes. Then it marks the older decisions that changed and writes `docs/now.md`. Commit what it wrote.
+
+## Push
+
+`git push` as always. When a decision was not checked, the push is refused and says what to run.
+
+## More
+
+```bash
 core create ~/dev/my-tool --dry-run   # list the files. Writes nothing
-```
-
-In a project, after adding or changing a decision in `docs/adr/`:
-
-```bash
-core curate                           # say what checking the new or reworded decisions costs, and ask for a yes. Then mark and list
-core curate --yes                     # the same without asking first, for an agent or a schedule
-core curate --dry-run                 # how many requests that takes, and about what they cost. Sends nothing
+core curate --dry-run                 # how many requests, and about what they cost. Sends nothing
+core curate --yes                     # without asking first, for an agent or a schedule
 core curate --check                   # what is unchecked or out of date. Exit 1 when there is something. Asks nothing
 core curate --rebuild                 # after a merge: make the marks and docs/now.md again. Asks nothing
 ```

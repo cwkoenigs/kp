@@ -12,4 +12,5 @@ Read `docs/now.md` first: one line for each decision that holds. The details are
 - Every command ends with 0 for yes, 1 for no, 2 for could not tell. A second run changes nothing. When something gets through, add a test and an entry in `skills/core/DECISIONS.md`.
 - Standard library only, and Python 3.9 or later.
 - Write a decision as a new file in `docs/adr/`, then run `./curate --yes`. Do not edit `docs/now.md` or the marked blocks.
+- `docs/trials/` has what happened when new agents used core for real. Read it only when you plan another trial.
 - Run `tests/run_all.sh` before a commit. After one that touches install, create, a template, curate or the push check, also run the pattern in `skills/core-from-scratch/SKILL.md`: it tests the last commit in a clean space.
