@@ -453,6 +453,47 @@ class Command(Base):
         self.assertEqual([f.name for f in (ROOT / "src").rglob("*.py") if "model.ask(" in f.read_text()], ["notice.py"])
 
 
+class Cost(Base):
+    """Review finding 4: the cost of a run is that of all its requests, and what is unknown is not zero."""
+
+    def answers(self, *all_of_them):
+        """The stand-in gives these answers one after the other: (tokens in, tokens out, dollars), None for unknown, or "bad" with a cost."""
+        for i, (use, bad) in enumerate(all_of_them, 1):
+            said = "no" if bad else '{"changes": [], "answered": [], "line": "x"}'
+            (self.top / f"answer{i}").write_text(json.dumps({"result": said, **({"usage": {"input_tokens": use[0], "output_tokens": use[1]}, "total_cost_usd": use[2]} if use else {})}))
+        (self.bin / "claude").write_text(f"#!/bin/sh\ncat > /dev/null\necho x >> {self.top}/calls\ncat {self.top}/answer$(($(wc -l < {self.top}/calls)))\n")
+
+    def run_cost(self, *words, code=0):
+        done = self.run_it(*words); self.assertEqual(done.returncode, code, done.stderr); return json.loads(done.stdout)["cost"]
+
+    def two(self, *answers):
+        self.add(1, PAY); self.add(2, "Tea."); self.answers(*answers)
+
+    def test_two_requests_add_up(self):
+        self.two(((100, 2, .05), False), ((100, 2, .05), False)); self.assertEqual(self.run_cost(), {"requests": 2, "in": 200, "out": 4, "dollars": .1, "incomplete": False})
+        self.assertEqual(self.run_cost(), {"requests": 0, "in": 0, "out": 0, "dollars": 0, "incomplete": False}); self.assertEqual(self.calls(), 2)
+
+    def test_known_and_unknown(self):
+        self.two(((100, 2, .05), False), (None, False)); self.assertEqual(self.run_cost(), {"requests": 2, "in": 100, "out": 2, "dollars": .05, "incomplete": True})
+
+    def test_all_unknown_is_not_zero(self):
+        self.two((None, False), (None, False)); self.assertEqual(self.run_cost(), {"requests": 2, "in": None, "out": None, "dollars": None, "incomplete": True})
+
+    def test_a_request_that_failed_was_paid_too(self):
+        self.two(((100, 2, .05), True), ((100, 2, .05), False)); self.assertEqual(self.run_cost(code=1), {"requests": 2, "in": 200, "out": 4, "dollars": .1, "incomplete": False})
+
+    def test_no_answer_at_all_is_unknown(self):
+        self.two(((100, 2, .05), False), (None, False)); (self.top / "answer2").write_text(""); self.assertEqual(self.run_cost(code=1), {"requests": 2, "in": 100, "out": 2, "dollars": .05, "incomplete": True})
+
+    def test_one_decision(self):
+        self.two(((100, 2, .05), False)); self.assertEqual(self.run_cost("--only", "docs/adr/001-x.md"), {"requests": 1, "in": 100, "out": 2, "dollars": .05, "incomplete": False})
+        self.assertEqual(self.run_cost("--only", "docs/adr/001-x.md")["requests"], 0)
+
+    def test_a_person_sees_it_too(self):
+        self.two(((100, 2, .05), False), (None, False)); done = subprocess.run([sys.executable, RUN, self.at], capture_output=True, text=True, env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", AGENT: "claude"})
+        self.assertIn("Used 2 requests, 102 tokens, $0.05, and more: not every answer said what it took.", done.stdout)
+
+
 class Anything(Base):
     """Random histories: whatever happens, the marks follow from the files, asking ends, and a second rebuild changes nothing."""
 

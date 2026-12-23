@@ -30,7 +30,7 @@ SYSTEM = "You keep the page that says what is true now in a software project. Yo
 
 
 def ask(prompt: str) -> tuple[str, dict]:
-    """Send one prompt to the agent's command line and return its answer and the cost. The only place that starts one."""
+    """Send one prompt to the agent's command line and return its answer and what it took, as far as it says so. The only place that starts one."""
     with tempfile.TemporaryDirectory() as nowhere:           # away from the project, so that none of its files are read
         answer = Path(nowhere) / "answer.txt"
         if AGENT == "claude":
@@ -69,6 +69,6 @@ def ask(prompt: str) -> tuple[str, dict]:
         raise ValueError((errors.strip() or out.strip() or "no answer")[-300:])
     if end.get("is_error") or not text:
         raise ValueError(str(text or "no answer")[:300])
-    use = end.get("usage", {})
-    return text.replace("＠", "@"), {"in": sum(use.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
+    use = end.get("usage") or {}
+    return text.replace("＠", "@"), {"in": None if use.get("input_tokens") is None else sum(use.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
                                     "out": use.get("output_tokens"), "dollars": end.get("total_cost_usd")}

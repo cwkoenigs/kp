@@ -150,14 +150,22 @@ def prepare(project: Project, name: str) -> Request:
     return Request(question(project, name, older, newer, asked, mine), older, newer, asked, mine)
 
 
+class Unchecked(ValueError):
+    """A decision could not be checked. The request may have cost something all the same."""
+
+    def __init__(self, words: str, cost: dict) -> None:
+        super().__init__(words)
+        self.cost = cost
+
+
 def check(project: Project, name: str) -> tuple[dict, dict]:
     """Ask about one decision, once. Gives its record and the cost."""
-    adr, request = project.adrs[name], prepare(project, name)
+    adr, request, cost = project.adrs[name], prepare(project, name), {}
     try:
         text, cost = model.ask(request.prompt)
         return {"key": adr.key, **understood(project, text, request.older, request.newer, request.asked, request.mine)}, cost
     except (ValueError, KeyError, TypeError, AttributeError, OSError) as bad:
-        raise ValueError(f"ADR-{adr.label} was not checked, and nothing was marked. The answer could not be used: {bad}")
+        raise Unchecked(f"ADR-{adr.label} was not checked, and nothing was marked. The answer could not be used: {bad}", cost)
 
 
 def keep(project: Project, name: str, record: dict) -> None:

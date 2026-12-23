@@ -35,7 +35,7 @@ from .. import model
 from .gather import RECORDS, Project, load, same, tidy, view, write
 from .list import PAGE, page
 from .mark import marked
-from .notice import check, keep, prepare, to_check
+from .notice import Unchecked, check, keep, prepare, to_check
 from .pushed import outgoing, tree
 
 MANY = 10                                                    # more requests than this need a yes
@@ -97,6 +97,26 @@ def in_words(about: dict) -> str:
     """12 requests, about 30,000 tokens, about $0.31."""
     many = f"{about['requests']} request" + ("" if about["requests"] == 1 else "s")
     return f"{many}, about {about['tokens']:,} tokens" + (f", about ${about['dollars']:.2f}" if about["dollars"] is not None else f" (no price known for {model.AGENT} {model.MODEL}".rstrip() + ")")
+
+
+def total(costs: list[dict]) -> dict:
+    """What all requests of a run took together. A sum of what is known; "incomplete" when an answer did not say, and None when none did."""
+    out: dict = {"requests": len(costs)}
+    for what in ("in", "out", "dollars"):
+        known = [c[what] for c in costs if c.get(what) is not None]
+        out[what] = round(sum(known), 6) if known or not costs else None
+    out["incomplete"] = any(c.get(what) is None for c in costs for what in ("in", "out", "dollars"))
+    return out
+
+
+def spent(cost: dict) -> str:
+    """Used 2 requests, 204 tokens, $0.10."""
+    many = f"Used {cost['requests']} request" + ("" if cost["requests"] == 1 else "s")
+    parts = [f"{(cost['in'] or 0) + (cost['out'] or 0):,} tokens"] if cost["in"] is not None or cost["out"] is not None else []
+    parts += [f"${cost['dollars']:.2f}"] if cost["dollars"] is not None else []
+    if not parts:
+        return f"{many}. What they took is not known."
+    return ", ".join([many, *parts]) + (", and more: not every answer said what it took." if cost["incomplete"] else ".")
 
 
 def result(project: Project, name: str) -> list[dict]:
@@ -194,7 +214,7 @@ def told_due(project: Project, due: dict) -> list[str]:
 
 def curate(root: Path, how: argparse.Namespace) -> int:
     """Ask about what is due, one request for each, and bring every file in line."""
-    project, failed, cost, told = rebuild(root), [], {}, []
+    project, failed, costs, told = rebuild(root), [], [], []
     due = to_check(project, view(project))
     stopped = False
     if how.only:
@@ -202,8 +222,10 @@ def curate(root: Path, how: argparse.Namespace) -> int:
         if name in due:
             try:
                 project, cost = notice(root, project, name)
-            except ValueError as bad:
+                costs.append(cost)
+            except Unchecked as bad:
                 failed.append(str(bad))
+                costs.append(bad.cost)
         elif project.adrs[name].status != "accepted":
             print(f"ADR-{project.adrs[name].label} is {project.adrs[name].status}, so it changes nothing now and was not compared.", file=sys.stderr)
         told = result(project, name)
@@ -220,8 +242,10 @@ def curate(root: Path, how: argparse.Namespace) -> int:
             left -= 1
             try:
                 project, cost = notice(root, project, name)
-            except ValueError as bad:
+                costs.append(cost)
+            except Unchecked as bad:
                 failed.append(str(bad))
+                costs.append(bad.cost)
                 bad_ones.add(name)
                 continue
             due = to_check(project, view(project))
@@ -231,12 +255,14 @@ def curate(root: Path, how: argparse.Namespace) -> int:
     for line in failed:
         print(line, file=sys.stderr)
     if how.json:
-        print(json.dumps({"changes": told, "to_check": [project.adrs[n].file.name for n in due], "cost": cost}, ensure_ascii=False))
+        print(json.dumps({"changes": told, "to_check": [project.adrs[n].file.name for n in due], "cost": total(costs)}, ensure_ascii=False))
         return int(wrong)
     for c in told:
         print(f"{c['file']}: " + ("replaced" if c["whole"] else f"changed in part. Still holds: {c['now']}"))
     if not (told or wrong or how.rebuild):
         print("No older decision is changed.")
+    if costs:
+        print(spent(total(costs)))
     print("\n".join([*told_due(project, due), f"{PAGE} is written" + (f", but {len(due)} still to check." if due else ".")]))
     return int(wrong)
 

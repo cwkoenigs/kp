@@ -57,7 +57,8 @@ def replay(item: tuple) -> tuple:
                 about = json.loads(subprocess.run([*program, at, "--dry-run", "--json"], capture_output=True, text=True, env=env).stdout)["tokens"] if side == "new" else None
                 done = subprocess.run([*program, at, *([f"docs/adr/{file.name}"] if side == "old" else []), "--json"], capture_output=True, text=True, env=env)
                 sent = (top / f"{side}.log").read_text(); (top / f"{side}.log").write_text("")
-                got[side] = (done.returncode, done.stderr, done.stdout, sent, files(at))
+                said = {k: v for k, v in json.loads(done.stdout).items() if k != "cost"}      # curate adds the cost up, adr-now gives the last one
+                got[side] = (done.returncode, done.stderr, said, sent, files(at))
             wrong += [f"{name}/{file.name}: {what}" for what, a, b in zip(("exit", "errors", "result", "request", "files"), got["old"], got["new"]) if a != b]
             sizes.append((len(json.loads(got["new"][3])[1]), about))
         kept = {k: v for k, v in files(saved).items() if k.startswith("docs/")}
