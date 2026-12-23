@@ -45,7 +45,7 @@ class Base(unittest.TestCase):
         return self.run_it(sys.executable, ROOT / "create", name, *(["--type", kind] if kind else []), *words, **more)
 
     def curate(self, at, *words, **more):
-        return self.run_it(sys.executable, ROOT / "curate", at, *words, **more)
+        return self.run_it(sys.executable, ROOT / "curate", at, *(words or ["--yes"]), **more)
 
     def files(self, at):
         return {str(f.relative_to(at)): (f.read_bytes(), f.stat().st_mode) for f in at.rglob("*") if f.is_file() and ".git/" not in f"{f.relative_to(at)}"}
@@ -90,9 +90,14 @@ class Files(Base):
             files = render.render("x", kind, "3.12"); more = {p for p in files if p.startswith("docs/adr/")} - plain
             self.assertEqual(len(more), len(list((render.TEMPLATES / kind / "decisions").glob("*.md")))); self.assertTrue(more); self.assertTrue(plain < set(files))
 
-    def test_a_second_create_refuses(self):
-        self.create("c", "base", "--no-install", "--no-git"); was = self.files(self.top / "c")
-        done = self.create("c", "ml", ok=False); self.assertEqual(done.returncode, 1); self.assertIn("already exists and was left untouched", done.stderr); self.assertEqual(self.files(self.top / "c"), was)
+    def test_a_folder_that_is_something_else_is_refused(self):
+        self.create("c", "base", "--no-install", "--no-git"); self.run_it("cp", "-R", "c", "c2"); (self.top / "own").mkdir(); (self.top / "own/pyproject.toml").write_text('[project]\nname = "own"\n')
+        (self.top / "empty").mkdir(); (self.top / "file").write_text("x"); (self.top / "odd").mkdir(); (self.top / "odd/pyproject.toml").write_bytes(b"\xff\xfe"); was = self.files(self.top)
+        for name, words, why in (("c", ("--type", "ml"), "of type base, not ml"), ("c", ("--type", "base", "--python", "3.13"), "for Python 3.12, not 3.13"), ("c2", ("--type", "base"), "holds the project c"),
+                                 ("own", ("--type", "base"), "was not made by"), ("empty", ("--type", "base"), "was not made by"), ("file", ("--type", "base"), "was not made by"), ("odd", ("--type", "base"), "was not made by")):
+            with self.subTest(name + why):
+                done = self.create(name, None, *words, "--no-install", ok=False); self.assertEqual(done.returncode, 1); self.assertIn(why, done.stderr); self.assertIn("left untouched", done.stderr); self.assertEqual(self.files(self.top), was)
+                self.assertFalse((self.top / name / ".git").exists())
         (self.top / "d").symlink_to(self.top / "nowhere"); self.assertEqual(self.create("d", "base", ok=False).returncode, 1); self.assertTrue((self.top / "d").is_symlink())
 
     def test_names_and_types_that_cannot_be(self):
@@ -120,6 +125,61 @@ class Files(Base):
         self.assertEqual(sorted(p.name for p in self.top.iterdir()), ["bin", "gitconfig", "home"])
 
 
+class Again(Base):
+    """The same command once more is safe: it finishes what is missing, and never touches what is there."""
+
+    def git(self, at, *words, **more):
+        return self.run_it("git", *words, cwd=at, **more)
+
+    def state(self, at):
+        """Contents, modes and times of everything outside .git, and what Git holds."""
+        return {str(f.relative_to(at)): (f.lstat().st_mode, f.lstat().st_mtime_ns, f.read_bytes() if f.is_file() and not f.is_symlink() else b"") for f in at.rglob("*") if ".git" not in f.relative_to(at).parts}, \
+            [self.git(at, *w).stdout for w in (("log", "--all", "--format=%H"), ("config", "--local", "--list"), ("ls-files", "-s"), ("status", "--porcelain"), ("reflog",))]
+
+    def test_a_whole_project_is_left_as_it_is(self):
+        self.create("a", "python-cli"); at = self.top / "a"
+        (at / "README.md").write_text("mine"); (at / "src/a/cli.py").unlink(); (at / "notes.txt").write_text("mine"); self.git(at, "add", "README.md"); was = self.state(at)
+        for words in (("--type", "python-cli"), ()):
+            done = self.create("a", None, *words); self.assertIn("is already there, type python-cli. Nothing was changed.", done.stdout); self.assertEqual(self.state(at), was)
+        self.assertIn("Nothing is missing", self.create("a", "python-cli", "--dry-run").stdout); self.assertEqual(self.state(at), was)
+
+    def test_a_first_run_that_was_cut_short_is_finished(self):
+        """Cut after each step. A person has already worked on it."""
+        def cut_files(at): shutil.rmtree(at / ".git"); shutil.rmtree(at / ".venv"); (at / "uv.lock").unlink()
+        def cut_sync(at): shutil.rmtree(at / ".git"); shutil.rmtree(next((at / ".venv/lib").glob("python*/site-packages/pytest")).parent)
+        def cut_init(at): shutil.rmtree(at / ".git"); (at / ".git").mkdir()
+        def cut_hook(at): shutil.rmtree(at / ".git"); self.git(at, "init", "-q", "-b", "main")
+        def cut_commit(at): cut_hook(at); self.git(at, "config", "core.hooksPath", ".githooks"); self.git(at, "add", "-A")
+        self.run_it("git", "init", "-q", self.top / "above"); above = sorted((p, p.read_bytes()) for p in (self.top / "above/.git").rglob("*") if p.is_file())
+        for cut in (cut_files, cut_sync, cut_init, cut_hook, cut_commit):
+            with self.subTest(cut.__name__):
+                name = "above/" + cut.__name__.replace("_", "-"); self.create(name, "base"); at = self.top / name; cut(at)
+                (at / "README.md").write_text("mine"); (at / "notes.txt").write_text("mine"); (at / "tests").rename(at / "checks"); kept = {k: v for k, v in self.state_files(at).items()}
+                said = self.create(name, "base", "--dry-run").stdout; self.assertIn("Missing", said); self.assertEqual(self.state_files(at), kept)
+                done = self.create(name, "base"); self.assertIn("is already there", done.stdout); self.assertIn("First commit made", done.stdout)
+                now = self.state_files(at); now.pop("uv.lock"); kept.pop("uv.lock", None); self.assertEqual(now, kept)
+                self.assertEqual(self.git(at, "status", "--porcelain").stdout, ""); self.assertEqual(self.git(at, "rev-list", "--count", "HEAD").stdout.strip(), "1"); self.assertEqual(self.git(at, "config", "--local", "core.hooksPath").stdout.strip(), ".githooks")
+                self.run_it(at / ".venv/bin/python", "-c", "import pytest", cwd=at); was = self.state(at); self.assertIn("Nothing was changed", self.create(name, "base").stdout); self.assertEqual(self.state(at), was)
+        self.assertEqual(sorted((p, p.read_bytes()) for p in (self.top / "above/.git").rglob("*") if p.is_file()), above)
+
+    def state_files(self, at):
+        return {k: v for k, v in self.files(at).items() if not k.startswith(".venv/")}
+
+    def test_what_a_person_added_to_the_environment_and_the_lock_stays(self):
+        self.create("b", "base"); at = self.top / "b"; self.run_it("uv", "pip", "install", "-q", "--python", at / ".venv/bin/python", "iniconfig", "six", cwd=at)
+        text = (at / "pyproject.toml").read_text(); (at / "pyproject.toml").write_text(text.replace("dependencies = []", 'dependencies = ["six"]')); was = self.state(at)
+        self.assertIn("Nothing was changed", self.create("b", "base").stdout); self.assertEqual(self.state(at), was)
+        shutil.rmtree(at / ".venv"); lock = (at / "uv.lock").read_bytes(); self.assertIn("Environment ready", self.create("b", "base").stdout); self.assertEqual((at / "uv.lock").read_bytes(), lock)
+
+    def test_a_clone_gets_its_environment_and_its_push_check(self):
+        self.create("e", "base"); self.run_it("git", "clone", "-q", self.top / "e", self.top / "there/e"); at = self.top / "there/e"
+        done = self.create("there/e", "base"); self.assertIn("Environment ready", done.stdout); self.assertEqual(self.git(at, "config", "--local", "core.hooksPath").stdout.strip(), ".githooks"); self.assertEqual(self.git(at, "rev-list", "--count", "HEAD").stdout.strip(), "1")
+
+    def test_a_hook_folder_that_a_person_chose_stays(self):
+        self.create("f", "base", "--no-install"); at = self.top / "f"; self.git(at, "config", "core.hooksPath", "mine"); done = self.create("f", "base", "--no-install")
+        self.assertIn("mine", done.stdout); self.assertEqual(self.git(at, "config", "--local", "core.hooksPath").stdout.strip(), "mine")
+
+
 class Repository(Base):
     def git(self, at, *words, **more):
         return self.run_it("git", *words, cwd=at, **more)
@@ -134,7 +194,7 @@ class Repository(Base):
 
     def test_git_does_not_know_who_you_are(self):
         (self.top / "gitconfig").write_text("[user]\nuseConfigOnly = true\n"); done = self.create("h", "base", "--no-install", ok=False)
-        self.assertEqual(done.returncode, 1); self.assertIn("Git does not know who you are", done.stderr); at = self.top / "h"
+        self.assertEqual(done.returncode, 2); self.assertIn("Git does not know who you are", done.stderr); at = self.top / "h"
         self.assertEqual(self.git(at, "diff", "--cached", "--name-only").stdout, "")
         for line in done.stderr.splitlines():
             if line.startswith("  git"):
@@ -143,7 +203,7 @@ class Repository(Base):
 
     def test_a_step_that_fails_is_said_and_the_next_is_tried(self):
         (self.bin / "uv").write_text("#!/bin/sh\necho 'no network' >&2\nexit 2\n"); (self.bin / "uv").chmod(0o755)
-        done = self.create("i", "base", ok=False); self.assertEqual(done.returncode, 1); self.assertIn("uv sync failed: no network", done.stderr); self.assertIn("Do not run create again", done.stderr)
+        done = self.create("i", "base", ok=False); self.assertEqual(done.returncode, 2); self.assertIn("uv sync failed: no network", done.stderr); self.assertIn("run the same command again", done.stderr)
         self.assertEqual(self.git(self.top / "i", "rev-list", "--count", "HEAD").stdout.strip(), "1")
 
     def test_a_new_decision_has_to_be_curated(self):
@@ -261,11 +321,11 @@ class Environment(Base):
 
     def test_ready_is_not_said_when_the_environment_is_not_there(self):
         fake = self.bin / "uv"; fake.write_text("#!/bin/sh\nexit 0\n"); fake.chmod(0o755); done = self.create("q5", "base", ok=False)
-        self.assertEqual(done.returncode, 1); self.assertNotIn("Environment ready", done.stdout); self.assertIn(".venv", done.stderr)
+        self.assertEqual(done.returncode, 2); self.assertNotIn("Environment ready", done.stdout); self.assertIn(".venv", done.stderr)
 
     def test_inside_a_workspace_of_another_project(self):
         (self.top / "ws").mkdir(); (self.top / "ws/pyproject.toml").write_text('[project]\nname = "ws"\nversion = "1"\nrequires-python = ">=3.12"\n[tool.uv.workspace]\nmembers = ["*"]\n'); was = self.files(self.top / "ws")
-        done = self.create("ws/q6", "base", ok=False); self.assertEqual(done.returncode, 1); self.assertIn("workspace", done.stderr); self.assertEqual({k: v for k, v in self.files(self.top / "ws").items() if not k.startswith("q6/")}, was)
+        done = self.create("ws/q6", "base", ok=False); self.assertEqual(done.returncode, 2); self.assertIn("workspace", done.stderr); self.assertEqual({k: v for k, v in self.files(self.top / "ws").items() if not k.startswith("q6/")}, was)
         self.assertFalse((self.top / "ws/.venv").exists())
 
     def test_no_install_starts_no_uv(self):

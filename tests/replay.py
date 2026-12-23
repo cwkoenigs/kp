@@ -55,7 +55,7 @@ def replay(item: tuple) -> tuple:
                 at = top / side; (at / "docs/adr").mkdir(parents=True, exist_ok=True); (at / "docs/adr" / file.name).write_text(text)
                 env = {**os.environ, "PATH": f"{top / 'bin'}:{os.environ['PATH']}", "SAVED": str(saved / "docs/now"), "LOG": str(top / f"{side}.log")}
                 about = json.loads(subprocess.run([*program, at, "--dry-run", "--json"], capture_output=True, text=True, env=env).stdout)["tokens"] if side == "new" else None
-                done = subprocess.run([*program, at, *([f"docs/adr/{file.name}"] if side == "old" else []), "--json"], capture_output=True, text=True, env=env)
+                done = subprocess.run([*program, at, *([f"docs/adr/{file.name}"] if side == "old" else ["--yes"]), "--json"], capture_output=True, text=True, env=env)
                 sent = (top / f"{side}.log").read_text(); (top / f"{side}.log").write_text("")
                 said = {k: v for k, v in json.loads(done.stdout).items() if k != "cost"}      # curate adds the cost up, adr-now gives the last one
                 got[side] = (done.returncode, done.stderr, said, sent, files(at))

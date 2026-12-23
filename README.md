@@ -8,13 +8,15 @@ Creates a project, generates what goes in it, and curates it so it stays true.
 
 ```bash
 core create ~/dev/my-tool             # files, uv sync, first commit, first decisions, and a check before each push
+core create ~/dev/my-tool             # once more: finishes what is missing, rewrites nothing
 core create ~/dev/my-tool --dry-run   # list the files. Writes nothing
 ```
 
 In a project, after adding or changing a decision in `docs/adr/`:
 
 ```bash
-core curate                           # ask the model once about each new or reworded decision, then mark and list
+core curate                           # say what checking the new or reworded decisions costs, and ask for a yes. Then mark and list
+core curate --yes                     # the same without asking first, for an agent or a schedule
 core curate --dry-run                 # how many requests that takes, and about what they cost. Sends nothing
 core curate --check                   # what is unchecked or out of date. Exit 1 when there is something. Asks nothing
 core curate --rebuild                 # after a merge: make the marks and docs/now.md again. Asks nothing

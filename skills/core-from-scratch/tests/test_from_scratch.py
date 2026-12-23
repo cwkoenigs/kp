@@ -55,11 +55,11 @@ class FromScratch(unittest.TestCase):
         self.assertIn("changed: work/try-base/docs/now.md (written again, with the same words)", self.try_it(1))
 
     def test_an_unchecked_push_that_goes_through_is_caught(self):
-        self.broken("src/core/curate/command.py", "            wrong = True\n", "")
+        self.broken("src/core/curate/command.py", "            wrong = max(wrong, 1)\n", "")
         self.assertIn("the push of an unchecked decision went through", self.try_it(1))
 
     def test_a_push_check_that_is_not_turned_on_is_caught(self):
-        self.broken("src/core/create/command.py", '    run(dest, "git", "config", "core.hooksPath", HOOKS)\n', "")
+        self.broken("src/core/create/command.py", '        run(dest, "git", "config", "core.hooksPath", HOOKS)\n', "")
         self.assertIn("the push of an unchecked decision went through", self.try_it(1))
 
     def test_a_question_that_is_asked_again_is_caught(self):
@@ -67,16 +67,20 @@ class FromScratch(unittest.TestCase):
                     '    if "unittest" in (root / PAGE).read_text():\n        model.ask("### 1 Tests use pytest")\n    project, failed, costs, told = rebuild(root)')
         self.assertIn("the second pass made 1 requests", self.try_it(1))
 
-    def test_a_create_that_takes_a_folder_in_use_is_caught(self):
-        self.broken("src/core/create/command.py", '        raise ValueError(f"{dest} already exists and was left untouched")', "        return 0")
-        self.assertIn("a second create did not refuse", self.try_it(1))
+    def test_a_second_create_that_restores_a_file_is_caught(self):
+        self.broken("src/core/create/command.py", "    lacks = [what for what", '    (dest / "README.md").write_text(render(name, was["type"], "3.12")["README.md"])\n    lacks = [what for what')
+        self.assertIn("changed: work/try-base/README.md", self.try_it(1))
+
+    def test_a_plain_curate_that_sends_is_caught(self):
+        self.broken("src/core/curate/command.py", "stopped = bool(due) and not how.yes and", "stopped = False and")
+        self.assertIn("core curate without --yes ended with 0", self.try_it(1))
 
     def test_an_install_that_makes_its_link_again_is_caught(self):
         self.broken("src/core/install.py", "    if ours(link):\n        print(f\"{NAME} is installed", "    if ours(link):\n        link.unlink(); link.symlink_to(TARGET)\n        print(f\"{NAME} is installed")
         self.assertIn("changed: home/.local/bin/core (written again, with the same words)", self.try_it(1))
 
     def test_a_step_that_fails_proves_nothing(self):
-        self.broken("src/core/create/command.py", '    run(dest, "uv", "sync")\n', '    run(dest, "uv", "no-such-command")\n')
+        self.broken("src/core/create/command.py", '    run(dest, "uv", "sync", *(', '    run(dest, "uv", "no-such-command", *(')
         self.assertIn("NOTHING PROVEN", self.try_it(2))
 
     def test_a_folder_in_use_is_left_alone(self):

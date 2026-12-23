@@ -1,0 +1,59 @@
+# Decisions about core
+
+Read this only when core has failed, or let something through. What core is and why is in `docs/adr/`.
+
+## 1. The push check reads the commits that go out
+
+- **When:** 2026-12-23
+- **What happened:** A reviewer moved an unchecked decision out of the folder, and the push that was refused before went through.
+- **Why it got through:** The hook checked the folder as it was, and the tests only pushed what was in the folder.
+- **Decision:** The hook reads from Git which commits go out, and checks each in a temporary copy.
+- **Caught by:** test: `test_moving_the_file_away_does_not_help`
+
+## 2. Ready is said when it was seen
+
+- **When:** 2026-12-23
+- **What happened:** With one of uv's variables set, the packages went to another project, and create said that `.venv` was ready.
+- **Why it got through:** The exit code of uv was taken as proof.
+- **Decision:** Variables that lead elsewhere are dropped, and the project's own Python has to start and find the package.
+- **Caught by:** test: `test_an_environment_of_another_project_is_left_alone`
+
+## 3. A first decision is checked when somebody read it
+
+- **When:** 2026-12-23
+- **What happened:** A template that contradicted itself gave a project that passed the check.
+- **Why it got through:** The records were written with no evidence behind them.
+- **Decision:** A review names the exact set that was read. After any change it no longer counts.
+- **Caught by:** test: `test_a_contradiction_that_nobody_reviewed`
+
+## 4. The cost is that of the whole run
+
+- **When:** 2026-12-23
+- **What happened:** After two requests, only the cost of the second was reported.
+- **Why it got through:** The tests looked at runs of one request.
+- **Decision:** Costs are added up, and what is unknown is not zero.
+- **Caught by:** test: `test_two_requests_add_up`
+
+## 5. The plain command spends nothing
+
+- **When:** 2026-12-23
+- **What happened:** `core curate`, with no options, sent up to ten requests without asking. Held against derp, that fell short.
+- **Why it got through:** Core was built before anyone read derp's rules.
+- **Decision:** Whatever is sent needs a yes, typed or as `--yes`.
+- **Caught by:** test: `test_with_no_options_it_sends_nothing`
+
+## 6. The same create once more finishes the first
+
+- **When:** 2026-12-23
+- **What happened:** A create that was cut short could not be run again. It refused, and told the person to finish by hand.
+- **Why it got through:** Refusing looked like the safe answer.
+- **Decision:** A project notes its own type. For that very project, create does only what is missing. For any other folder it refuses.
+- **Caught by:** test: `test_a_first_run_that_was_cut_short_is_finished` and `test_a_whole_project_is_left_as_it_is`
+
+## 7. No, and could not tell, are two answers
+
+- **When:** 2026-12-23
+- **What happened:** A decision that was unchecked and a request that failed both ended with 1, so a schedule could not tell them apart. An answer that could not be used was not asked for again.
+- **Why it got through:** The tests only looked for an exit code that was not 0.
+- **Decision:** 1 is no and 2 is could not tell. One retry, and no more.
+- **Caught by:** test: `test_one_retry_and_no_more` and `test_check_fails_on_a_merge_conflict_and_a_wrong_folder`

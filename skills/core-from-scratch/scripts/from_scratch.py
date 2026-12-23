@@ -145,7 +145,7 @@ def project(space: Space, kind: str, again: bool) -> None:
 
     made = space.attempt("core", "create", at, "--type", kind, at=space.home)
     if again:
-        space.must(made.returncode == 1 and "already exists" in made.stderr, f"{name}: a second create did not refuse: {(made.stdout + made.stderr).strip()[-300:]}")
+        space.must(made.returncode == 0 and "Nothing was changed" in made.stdout, f"{name}: a second create did not leave the project as it was: {(made.stdout + made.stderr).strip()[-300:]}")
     else:
         if made.returncode:
             raise Failed(f"core create {name}\n{made.stdout}{made.stderr}")
@@ -159,7 +159,9 @@ def project(space: Space, kind: str, again: bool) -> None:
         decision.write_text(DECISION, encoding="utf-8")
         commit("Decide")
         push(False, "of an unchecked decision")
-    space.run("core", "curate", at=at)
+    plain = space.attempt("core", "curate", at=at)           # with nobody there to say yes
+    space.must(plain.returncode == (0 if again else 1), f"{name}: core curate without --yes ended with {plain.returncode}: {plain.stderr.strip()[-300:]}")
+    space.run("core", "curate", "--yes", at=at)
     marked = [f.name for f in (at / "docs/adr").glob("*.md") if "ADR-090" in f.read_text(encoding="utf-8")]
     space.must(len(marked) == 1 and "unittest" in (at / "docs/now.md").read_text(encoding="utf-8"), f"{name}: curate did not mark the older decision and list the new one")
     commit("Curate")

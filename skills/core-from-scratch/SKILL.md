@@ -20,9 +20,9 @@ It takes about 20 seconds and tests core at its **last commit**, so commit first
 ## What it does
 
 1. Clones core into an empty space with its own home folder, runs `./install`, and checks that `core` is that copy.
-2. For every type: creates a project, commits, pushes to a local repository, adds a decision, sees the push refused, curates, and pushes again.
+2. For every type: creates a project, commits, pushes to a local repository, adds a decision, sees the push refused, sees that a plain `core curate` sends nothing, curates with `--yes`, and pushes again.
 3. Notes every file, folder and link with its contents, mode and time, and what Git holds.
-4. Does every step again. A second create has to refuse. There is no new decision, so nothing is left to refuse at the push.
+4. Does every step again. A second create has to leave the project as it is. There is no new decision, so nothing is left to refuse at the push.
 5. Compares, counts the requests, and checks that this Mac's own `core` is as it was.
 
 ## Read the result

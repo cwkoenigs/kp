@@ -1,0 +1,17 @@
+# 7. Nothing is sent to a model without a yes
+
+## Status
+
+proposed
+
+## Context
+
+A command that spends money when it is run plainly surprises people and schedules.
+
+## Decision
+
+`core curate` says what the requests take and asks. `--yes` answers beforehand. When nobody is there and `--yes` was not given, nothing is sent.
+
+## Consequences
+
+Agents and schedules run `core curate --yes`.

@@ -13,6 +13,6 @@ To push without the check: git push --no-verify
 END
     exit 1
 fi
-{{command}} curate --pushed && exit 0
+{{command}} curate --pushed && exit 0                          # 1: something is unchecked. 2: it could not tell. Neither goes out
 echo "Not pushed. On that branch, run: {{command}} curate, then commit what it wrote. To push without the check: git push --no-verify" >&2
 exit 1

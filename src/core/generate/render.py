@@ -93,5 +93,6 @@ def render(name: str, kind: str, python: str) -> dict[str, str]:
             text = fill(source.read_text(encoding="utf-8"), tokens)
             path = "/".join("." + part[4:] if part.startswith("dot-") else part for part in parts).replace("__pkg__", package)
             files[path] = files.get(path, "") + text if path == "AGENTS.md" else text
+    files["pyproject.toml"] += f'\n[tool.{NAME}]\ntype = "{kind}"\npython = "{python}"\n'     # so that create knows its own project again
     first = [(title, fill(text, tokens)) for _, title, text in decisions(kind)]
     return {**files, **guidance(name, kind), **decided(first, reviews(kind))}

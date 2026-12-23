@@ -28,7 +28,7 @@ def main() -> int:
         return uninstall(link) if parser.parse_args().uninstall else install(link)
     except OSError as bad:
         print(f"{link} was not changed: {bad}", file=sys.stderr)
-        return 1
+        return 2
 
 
 def ours(link: Path) -> bool:

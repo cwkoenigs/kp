@@ -75,6 +75,10 @@ class Base(unittest.TestCase):
         return (self.top / "asked").read_text().split("# What to do")[0]
 
     def run_it(self, *words):
+        """curate, with the yes that a request needs."""
+        return self.plain(*words, *(["--yes"] if not {"--check", "--dry-run", "--rebuild"} & set(words) else []))
+
+    def plain(self, *words):
         return subprocess.run([sys.executable, RUN, self.at, *words, "--json"], capture_output=True, text=True,
                               env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", AGENT: "claude"})
 
@@ -202,9 +206,9 @@ class Requests(Base):
             with self.subTest(name):
                 self.setUp(); self.add(1, PAY); self.go(1); before = self.adr(1); self.add(2, "Pay in 45 days.")
                 done = self.go(2, raw=raw, ok=False)
-                self.assertEqual(done.returncode, 1)
+                self.assertEqual(done.returncode, 2)
                 self.assertIn("ADR-002 was not checked, and nothing was marked", done.stderr)
-                self.assertEqual(self.calls(), 2)
+                self.assertEqual(self.calls(), 3)                         # one for 001, and one retry for 002
                 self.assertEqual(self.adr(1), before)
                 self.assertIn("ADR-002 has to be checked", self.page())
                 self.assertFalse((self.at / "docs/now/002-x.json").exists())
@@ -213,7 +217,7 @@ class Requests(Base):
         self.add(1, PAY)
         (self.bin / "claude").write_text("#!/bin/sh\necho 'not signed in' >&2\nexit 1\n")
         done = self.run_it("--only", "docs/adr/001-x.md")
-        self.assertEqual(done.returncode, 1); self.assertIn("not signed in", done.stderr)
+        self.assertEqual(done.returncode, 2); self.assertIn("not signed in", done.stderr)
 
     def test_the_other_agents(self):
         for agent in ("codex", "cortex"):
@@ -223,7 +227,7 @@ class Requests(Base):
                 fake.write_text("#!/bin/sh\ncat > /dev/null\nwhile [ $# -gt 0 ]; do [ \"$1\" = --output-last-message ] && out=$2; shift; done\n"
                                 "echo '{\"changes\": [], \"answered\": [], \"line\": \"by the other\"}' > \"$out\"\n")
                 fake.chmod(0o755)
-                done = subprocess.run([sys.executable, RUN, self.at, "--only", "docs/adr/001-x.md"], capture_output=True, text=True, env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", AGENT: agent})
+                done = subprocess.run([sys.executable, RUN, self.at, "--yes", "--only", "docs/adr/001-x.md"], capture_output=True, text=True, env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", AGENT: agent})
                 self.assertEqual(done.returncode, 0, done.stderr); self.assertIn("- 001 by the other", self.page())
 
     def test_a_damaged_record_counts_as_missing(self):
@@ -380,7 +384,7 @@ class Branches(Base):
 
     def test_a_conflict_in_the_words_of_people_is_left_to_them(self):
         self.two(lambda: self.add(1, "Pay in 31 days."), lambda: self.add(1, "Pay in 32 days.")); was = self.all_files()
-        done = self.run_it(); self.assertEqual(done.returncode, 1); self.assertIn("merge conflict", done.stderr); self.assertEqual(self.all_files(), was)
+        done = self.run_it(); self.assertEqual(done.returncode, 2); self.assertIn("merge conflict", done.stderr); self.assertEqual(self.all_files(), was)
 
 
 class Command(Base):
@@ -409,8 +413,8 @@ class Command(Base):
 
     def test_check_fails_on_a_merge_conflict_and_a_wrong_folder(self):
         self.add(1, PAY); self.go(1); self.file(1).write_text("<<<<<<< a\nPay\n=======\nTea\n>>>>>>> b\n"); done = self.run_it("--check")
-        self.assertEqual(done.returncode, 1); self.assertIn("merge conflict", done.stderr)
-        done = subprocess.run([sys.executable, RUN, self.top / "none", "--check"], capture_output=True, text=True); self.assertEqual(done.returncode, 1); self.assertIn("no such folder", done.stderr)
+        self.assertEqual(done.returncode, 2); self.assertIn("merge conflict", done.stderr)
+        done = subprocess.run([sys.executable, RUN, self.top / "none", "--check"], capture_output=True, text=True); self.assertEqual(done.returncode, 2); self.assertIn("no such folder", done.stderr)
 
     def test_dry_run_counts_and_sends_nothing(self):
         for n in (1, 2, 3):
@@ -421,21 +425,29 @@ class Command(Base):
         self.answer(); self.assertEqual(self.run_it().returncode, 0); self.assertEqual(self.calls(), 3)
         got = json.loads(self.run_it("--dry-run").stdout); self.assertEqual((got["requests"], got["tokens"]), (0, 0))
 
-    def test_ten_are_asked_and_eleven_need_a_yes(self):
-        for n in range(1, 11):
-            self.add(n, f"Thing {n}.")
-        self.answer(); self.assertEqual(self.run_it().returncode, 0); self.assertEqual(self.calls(), 10)
-        self.setUp(); self.answer()
-        for n in range(1, 12):
-            self.add(n, f"Thing {n}.")
-        done = self.run_it(); self.assertEqual((done.returncode, self.calls()), (1, 0)); self.assertIn("This takes 11 requests, about", done.stderr); self.assertIn("--yes", done.stderr)
-        self.assertEqual(self.run_it("--yes").returncode, 0); self.assertEqual(self.calls(), 11)
+    def test_with_no_options_it_sends_nothing(self):
+        """Nobody is there to say yes. What costs nothing is done all the same, and the rest is said."""
+        self.answer(); self.add(1, PAY); self.add(2, "Tea.")
+        for words in ((), ("--only", "docs/adr/001-x.md")):
+            done = self.plain(*words); self.assertEqual((done.returncode, self.calls()), (1, 0)); self.assertIn(f"This takes {1 if words else 2} request", done.stderr); self.assertIn("--yes", done.stderr)
+            self.assertIn("ADR-001 has to be checked", self.page()); self.assertEqual(json.loads(done.stdout)["to_check"], ["001-x.md", "002-x.md"])
+        self.assertEqual(self.plain("--yes").returncode, 0); self.assertEqual(self.calls(), 2)
+        was = self.all_files(); self.assertEqual(self.plain().returncode, 0); self.assertEqual((self.all_files(), self.calls()), (was, 2))          # nothing is due, so no yes is needed
+
+    def test_one_retry_and_no_more(self):
+        self.add(1, PAY); (self.bin / "claude").write_text(f"#!/bin/sh\ncat > /dev/null\necho x >> {self.top}/calls\n[ $(wc -l < {self.top}/calls) = 1 ] && echo no || cat {self.top}/answer\n")
+        self.answer(); done = self.plain("--yes"); self.assertEqual((done.returncode, self.calls()), (0, 2)); self.assertEqual(json.loads(done.stdout)["cost"]["requests"], 2)
+        self.setUp(); self.add(1, PAY); self.answer("no"); self.assertEqual((self.plain("--yes").returncode, self.calls()), (2, 2))
+
+    def test_an_agent_that_is_not_installed(self):
+        self.add(1, PAY); done = subprocess.run([sys.executable, RUN, self.at, "--yes", "--json"], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "HOME": str(self.top), AGENT: "claude"})
+        self.assertEqual(done.returncode, 2); self.assertIn("claude is not installed", done.stderr); self.assertEqual(json.loads(done.stdout)["cost"]["requests"], 0)
 
     def test_a_person_can_say_yes_or_no(self):
-        for said, calls in (("y", 11), ("", 0), ("no", 0)):
+        for said, calls in (("y", 2), ("", 0), ("no", 0)):
             with self.subTest(said):
                 self.setUp(); self.answer()
-                for n in range(1, 12):
+                for n in range(1, 3):
                     self.add(n, f"Thing {n}.")
                 here, there = pty.openpty()
                 os.write(here, f"{said}\n".encode())
@@ -444,8 +456,8 @@ class Command(Base):
                 self.assertIn("Go on?", done.stderr); self.assertEqual((self.calls(), done.returncode), (calls, 0 if calls else 1))
 
     def test_a_failed_check_is_not_called_done(self):
-        self.add(1, PAY); self.answer("no"); done = subprocess.run([sys.executable, RUN, self.at], capture_output=True, text=True, env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", AGENT: "claude"})
-        self.assertEqual(done.returncode, 1); self.assertIn("but 1 still to check", done.stdout); self.assertEqual(self.calls(), 1); self.assertNotIn("No older decision", done.stdout)
+        self.add(1, PAY); self.answer("no"); done = subprocess.run([sys.executable, RUN, self.at, "--yes"], capture_output=True, text=True, env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", AGENT: "claude"})
+        self.assertEqual(done.returncode, 2); self.assertIn("but 1 still to check", done.stdout); self.assertEqual(self.calls(), 2); self.assertNotIn("No older decision", done.stdout)
 
     def test_only_one_file_starts_a_model(self):
         starts = [str(f.relative_to(ROOT)) for f in (ROOT / "src").rglob("*.py") if any(a in f.read_text() for a in ('"claude"', '"codex"', '"cortex"')) and "Popen" in f.read_text()]
@@ -480,17 +492,17 @@ class Cost(Base):
         self.two((None, False), (None, False)); self.assertEqual(self.run_cost(), {"requests": 2, "in": None, "out": None, "dollars": None, "incomplete": True})
 
     def test_a_request_that_failed_was_paid_too(self):
-        self.two(((100, 2, .05), True), ((100, 2, .05), False)); self.assertEqual(self.run_cost(code=1), {"requests": 2, "in": 200, "out": 4, "dollars": .1, "incomplete": False})
+        self.two(((100, 2, .05), True), ((100, 2, .05), True), ((100, 2, .05), False)); self.assertEqual(self.run_cost(code=2), {"requests": 3, "in": 300, "out": 6, "dollars": .15, "incomplete": False})
 
     def test_no_answer_at_all_is_unknown(self):
-        self.two(((100, 2, .05), False), (None, False)); (self.top / "answer2").write_text(""); self.assertEqual(self.run_cost(code=1), {"requests": 2, "in": 100, "out": 2, "dollars": .05, "incomplete": True})
+        self.two(((100, 2, .05), False), (None, False), (None, False)); [(self.top / f"answer{n}").write_text("") for n in (2, 3)]; self.assertEqual(self.run_cost(code=2), {"requests": 3, "in": 100, "out": 2, "dollars": .05, "incomplete": True})
 
     def test_one_decision(self):
         self.two(((100, 2, .05), False)); self.assertEqual(self.run_cost("--only", "docs/adr/001-x.md"), {"requests": 1, "in": 100, "out": 2, "dollars": .05, "incomplete": False})
         self.assertEqual(self.run_cost("--only", "docs/adr/001-x.md")["requests"], 0)
 
     def test_a_person_sees_it_too(self):
-        self.two(((100, 2, .05), False), (None, False)); done = subprocess.run([sys.executable, RUN, self.at], capture_output=True, text=True, env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", AGENT: "claude"})
+        self.two(((100, 2, .05), False), (None, False)); done = subprocess.run([sys.executable, RUN, self.at, "--yes"], capture_output=True, text=True, env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", AGENT: "claude"})
         self.assertIn("Used 2 requests, 102 tokens, $0.05, and more: not every answer said what it took.", done.stdout)
 
 

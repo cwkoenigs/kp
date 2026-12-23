@@ -9,6 +9,7 @@ Read `docs/now.md` first: one line for each decision that holds. The details are
 - A template is a folder in `src/core/generate/templates/`. What it chooses is in its `decisions/`, one short file each. They ship as already checked only while `review.json` fits: after changing one, read all decisions of each type that uses it together, then write a new review. Never write one without reading.
 - Only `src/core/model.py` starts a model. Tests use a stand-in; never call the real one in a test.
 - The system's name is the folder `src/core`. Nothing else in `src/` may spell it out.
+- Every command ends with 0 for yes, 1 for no, 2 for could not tell. A second run changes nothing. When something gets through, add a test and an entry in `skills/core/DECISIONS.md`.
 - Standard library only, and Python 3.9 or later.
-- Write a decision as a new file in `docs/adr/`, then run `./curate`. Do not edit `docs/now.md` or the marked blocks.
+- Write a decision as a new file in `docs/adr/`, then run `./curate --yes`. Do not edit `docs/now.md` or the marked blocks.
 - Run `tests/run_all.sh` before a commit. After one that touches install, create, a template, curate or the push check, also run the pattern in `skills/core-from-scratch/SKILL.md`: it tests the last commit in a clean space.

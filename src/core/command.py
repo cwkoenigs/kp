@@ -10,8 +10,9 @@ from .curate import command as curate
 
 HELP = f"""{NAME} creates a project from a template, and keeps what it says about its decisions true.
 
-  {NAME} create PROJECT        make a project. It asks for the type, or give --type
-  {NAME} curate [PROJECT]      check new decisions with the model, then mark and list them. PROJECT is this folder when left out
+  {NAME} create PROJECT        make a project. It asks for the type, or give --type. Once more: finish what is missing
+  {NAME} curate [PROJECT]      mark and list the decisions. Asks before it sends a new one to the model; --yes says yes
+                             PROJECT is this folder when left out
   {NAME} curate --check        say what is unchecked. Asks no model
 
   {NAME} create --help and {NAME} curate --help tell the rest."""

@@ -1,12 +1,12 @@
 """Keep what a project says about its decisions (ADRs) true.
 
-    curate [PROJECT]              ask the model once about each new or reworded decision, then mark and list
+    curate [PROJECT]              mark and list. When a decision is new or reworded, say what asking the model takes, and ask for a yes
+    curate [PROJECT] --yes        the same without asking first: one request for each, and a second when an answer cannot be used
     curate [PROJECT] --dry-run    say how many requests that takes and about what they cost. Sends and changes nothing
     curate [PROJECT] --check      name what is unchecked or out of date. Asks and changes nothing. Exit 1 when there is something
     curate --pushed               the same check for every commit of a push, read from the lines that Git gives a pre-push hook
     curate [PROJECT] --rebuild    mark and list again from what is known, such as after a merge. Asks nothing
     curate [PROJECT] --only docs/adr/008-pay-later.md     ask about this decision alone
-    --yes                         do not ask first when it takes more than 10 requests
     --json                        print the result as one line of JSON
 
 docs/now/008-pay-later.json   what the model answered about ADR-008: the only thing that is kept
@@ -17,7 +17,7 @@ The model only answers questions. The marks and the page follow from the ADR fil
 always be made again, and a change that no longer counts takes its marks with it. To correct a wrong mark,
 edit or delete its entry in docs/now/ and rebuild.
 
-Exit 0 when it worked, 1 when a decision could not be checked or a file needs a person first.
+Exit 0 when everything is checked, 1 when something is not, 2 when it could not tell: a request failed or a file needs a person first.
 """
 
 from __future__ import annotations
@@ -38,7 +38,6 @@ from .mark import marked
 from .notice import Unchecked, check, keep, prepare, to_check
 from .pushed import outgoing, tree
 
-MANY = 10                                                    # more requests than this need a yes
 # About what a request takes with claude and opus: measured on 564 requests, dollars as claude reported them in December 2026.
 BASE_TOKENS, CHARS_PER_TOKEN, ANSWER_TOKENS = 844, 3.12, 296
 DOLLARS_IN, DOLLARS_OUT = 8 / 1e6, 20 / 1e6
@@ -75,12 +74,12 @@ def due_files(project: Project) -> dict:
     return {file: text for file, text in should.items() if not same(file, text)}
 
 
-def notice(root: Path, project: Project, name: str) -> tuple[Project, dict]:
-    """Have one decision checked, keep the answer, and rebuild. Gives the project as it is then, and the cost."""
-    record, cost = check(project, name)
+def notice(root: Path, project: Project, name: str) -> tuple[Project, list]:
+    """Have one decision checked, keep the answer, and rebuild. Gives the project as it is then, and what each request cost."""
+    record, costs = check(project, name)
     with alone(root):
         keep(project, name, record)
-    return rebuild(root), cost
+    return rebuild(root), costs
 
 
 # --------------------------------------------------------------------------- before and after
@@ -130,7 +129,7 @@ def result(project: Project, name: str) -> list[dict]:
 
 
 def agreed(about: dict) -> bool:
-    """Ask the person before many requests. Nobody there is a no."""
+    """Ask the person before anything is sent. Nobody there is a no."""
     print(f"This takes {in_words(about)}.", file=sys.stderr)
     if not sys.stdin.isatty():
         print("Nothing was asked. Run it again with --yes to go on.", file=sys.stderr)
@@ -165,12 +164,12 @@ def main() -> int:
         return look(root, how) if how.check or how.dry_run else curate(root, how)
     except (ValueError, OSError) as bad:
         print(bad, file=sys.stderr)
-        return 1
+        return 2
 
 
 def pushed() -> int:
     """--pushed: check what each commit holds that goes out, wherever it comes from. Says only what is wrong."""
-    wrong = False
+    wrong = 0
     for commit, refs in outgoing(sys.stdin.read()).items():
         said = []
         try:
@@ -179,11 +178,11 @@ def pushed() -> int:
                     project = load(root)
                     said = found(project)
         except (ValueError, OSError) as bad:
-            said = [str(bad)]
+            said, wrong = [str(bad)], 2
         if said:
-            wrong = True
+            wrong = max(wrong, 1)
             print("\n".join([f"{' and '.join(refs)} at {commit[:8]}:", *(f"  {line}" for line in said)]), file=sys.stderr)
-    return int(wrong)
+    return wrong
 
 
 def found(project: Project) -> list[str]:
@@ -220,19 +219,20 @@ def curate(root: Path, how: argparse.Namespace) -> int:
     stopped = False
     if how.only:
         name = decision(root, project, how.only)
-        if name in due:
+        stopped = name in due and not how.yes and not agreed(estimate(project, {name: due[name]}))
+        if name in due and not stopped:
             try:
                 project, cost = notice(root, project, name)
-                costs.append(cost)
+                costs += cost
             except Unchecked as bad:
                 failed.append(str(bad))
-                costs.append(bad.cost)
-        elif project.adrs[name].status != "accepted":
+                costs += bad.costs
+        elif name not in due and project.adrs[name].status != "accepted":
             print(f"ADR-{project.adrs[name].label} is {project.adrs[name].status}, so it changes nothing now and was not compared.", file=sys.stderr)
         told = result(project, name)
     elif not how.rebuild:
-        stopped = len(due) > MANY and not how.yes and not agreed(estimate(project, due))
-        left = 0 if stopped else float("inf") if how.yes else max(MANY, len(due))         # never more than was agreed to
+        stopped = bool(due) and not how.yes and not agreed(estimate(project, due))
+        left = 0 if stopped else float("inf") if how.yes else len(due)         # never more than was agreed to
         tried: Counter = Counter()
         bad_ones = set()
         while left > 0:                                      # one check can make another due, but never without end
@@ -243,21 +243,21 @@ def curate(root: Path, how: argparse.Namespace) -> int:
             left -= 1
             try:
                 project, cost = notice(root, project, name)
-                costs.append(cost)
+                costs += cost
             except Unchecked as bad:
                 failed.append(str(bad))
-                costs.append(bad.cost)
+                costs += bad.costs
                 bad_ones.add(name)
                 continue
             due = to_check(project, view(project))
             told += [c for c in result(project, name) if c not in told]
     due = to_check(project, view(project))
-    wrong = bool(failed or stopped or due and not (how.rebuild or how.only))
+    wrong = 2 if failed else int(bool(stopped or due and not (how.rebuild or how.only)))
     for line in failed:
         print(line, file=sys.stderr)
     if how.json:
         print(json.dumps({"changes": told, "to_check": [project.adrs[n].file.name for n in due], "cost": total(costs)}, ensure_ascii=False))
-        return int(wrong)
+        return wrong
     for c in told:
         print(f"{c['file']}: " + ("replaced" if c["whole"] else f"changed in part. Still holds: {c['now']}"))
     if not (told or wrong or how.rebuild):
@@ -265,7 +265,7 @@ def curate(root: Path, how: argparse.Namespace) -> int:
     if costs:
         print(spent(total(costs)))
     print("\n".join([*told_due(project, due), f"{PAGE} is written" + (f", but {len(due)} still to check." if due else ".")]))
-    return int(wrong)
+    return wrong
 
 
 def decision(root: Path, project: Project, said: str) -> str:
