@@ -219,6 +219,27 @@ class Requests(Base):
         done = self.run_it("--only", "docs/adr/001-x.md")
         self.assertEqual(done.returncode, 2); self.assertIn("not signed in", done.stderr)
 
+    def test_a_refusal_is_told_in_plain_words(self):
+        """The words of the programs themselves. Cortex Code's is what `cortex exec` 1.2.46 says to an account that may not use it."""
+        print_mode = "Error: --print mode is not available for subscription/trial accounts."
+        for agent, says, code, words in (("cortex", f"echo '{print_mode}' >&2", 1, ("Cortex Code works for a person, but this account may not", print_mode, "CORE_AGENT=claude")),
+                                         ("cortex", f"echo '{print_mode}'", 0, ("this account may not", print_mode)),
+                                         ("cortex", "echo 'No Snowflake connections are configured.' >&2", 1, ("Cortex Code is not signed in", "cortex connections list")),
+                                         ("codex", "echo 'Not logged in. Run `codex login` or set CODEX_API_KEY.' >&2", 1, ("Codex is not signed in", "Run codex login")),
+                                         ("claude", """echo '{"is_error": true, "result": "Not logged in · Please run /login"}'""", 1, ("Claude Code is not signed in", "sign in with /login")),
+                                         ("claude", "echo 'Your organization has disabled this' >&2", 1, ("Claude Code may not do this", "Ask whoever runs the account")),
+                                         ("claude", """echo '{"is_error": true, "result": "Claude usage limit reached"}'""", 1, ("has reached a limit",)),
+                                         ("cortex", None, 0, ("Cortex Code was not found", "Install it"))):
+            with self.subTest(f"{agent}: {says}"):
+                self.setUp(); self.add(1, PAY); self.add(2, "Pay in 45 days."); (self.bin / "claude").unlink()
+                if says:
+                    (self.bin / agent).write_text(f"#!/bin/sh\ncat > /dev/null\necho x >> {self.top}/calls\n{says.replace('`', chr(96))}\nexit {code}\n"); (self.bin / agent).chmod(0o755)
+                done = subprocess.run([sys.executable, RUN, self.at, "--yes"], capture_output=True, text=True, env={"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.top), AGENT: agent})
+                self.assertEqual(done.returncode, 2, done.stdout + done.stderr); self.assertEqual(self.calls(), 1 if says else 0)        # no second try, and not the other decision
+                for part in (*words, "ADR-001 was not checked, and nothing was marked", "What to do:"):
+                    self.assertIn(part, done.stderr)
+                self.assertEqual(list((self.at / "docs/now").glob("*.json")), []); self.assertIn("To check: docs/adr/002-x.md", done.stdout)
+
     def test_the_other_agents(self):
         for agent in ("codex", "cortex"):
             with self.subTest(agent):

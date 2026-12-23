@@ -117,6 +117,8 @@ def install(space: Space) -> None:
     space.run(space.source / "install")
     found = shutil.which("core", path=space.env["PATH"])
     space.must(bool(found) and Path(found).resolve() == space.source / "main", f"install: core on the PATH is {found}, not the copy that was installed")
+    for link in (space.home / agent / "skills" / name for agent in (".claude", ".codex") for name in ("core", "core-from-scratch")):
+        space.must(link.resolve() == space.source / "skills" / link.name, f"install: the skill {link} is not the copy that was installed")
     space.run("core", at=space.work)
 
 

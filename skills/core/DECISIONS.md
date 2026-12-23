@@ -57,3 +57,11 @@ Read this only when core has failed, or let something through. What core is and 
 - **Why it got through:** The tests only looked for an exit code that was not 0.
 - **Decision:** 1 is no and 2 is could not tell. One retry, and no more.
 - **Caught by:** test: `test_one_retry_and_no_more` and `test_check_fails_on_a_merge_conflict_and_a_wrong_folder`
+
+## 8. A refusal is told once, in plain words
+
+- **When:** 2026-12-23
+- **What happened:** On the owner's account `cortex exec` is refused. Curate would have asked twice for each decision and shown only the program's own words.
+- **Why it got through:** The stand-ins only failed with made-up words.
+- **Decision:** Known refusals stop the run at the first one, with what happened, what the program said and what to do.
+- **Caught by:** test: `test_a_refusal_is_told_in_plain_words`

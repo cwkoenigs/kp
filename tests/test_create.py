@@ -346,6 +346,7 @@ class Install(Base):
     def test_install_twice_and_uninstall_twice(self):
         for said in ("Installed", "installed already"):
             self.assertIn(said, self.run_it(ROOT / "install").stdout); self.assertEqual(self.link.resolve(), ROOT / "main")
+        self.assertIn("No agent", self.run_it(ROOT / "install").stdout)
         self.assertIn(f"{NAME} create PROJECT", self.run_it(NAME).stdout); self.assertEqual([p.name for p in self.link.parent.iterdir()], [NAME])
         for said in ("Removed", "not installed"):
             self.assertIn(said, self.run_it(ROOT / "install", "--uninstall").stdout); self.assertFalse(self.link.is_symlink())
@@ -367,6 +368,19 @@ class Install(Base):
     def test_a_folder_that_is_not_on_the_path(self):
         (self.home / ".zshrc").write_text("# mine\n"); self.env["PATH"] = "/usr/bin:/bin"; self.assertIn("is not on your PATH", self.run_it(ROOT / "install").stdout)
         self.assertEqual((self.home / ".zshrc").read_text(), "# mine\n"); self.assertEqual(sorted(p.name for p in self.home.iterdir()), [".local", ".zshrc"])
+
+    def test_the_skills_go_to_the_agents_that_are_here(self):
+        names = sorted(p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md")); self.assertEqual(len(names), 2)
+        def links(): return sorted(str(p.relative_to(self.home)) for p in self.home.rglob("skills/*"))
+        self.assertIn("No agent was found", self.run_it(ROOT / "install").stdout); self.assertEqual(links(), [])
+        (self.home / ".snowflake/cortex").mkdir(parents=True); self.run_it(ROOT / "install"); self.assertEqual(links(), [f".snowflake/cortex/skills/{n}" for n in names])
+        self.run_it(ROOT / "install", "--uninstall"); self.assertEqual(links(), [])
+        (self.home / ".claude/skills/mine").mkdir(parents=True); (self.home / ".codex").mkdir()                   # Cortex Code reads Claude Code's
+        self.run_it(ROOT / "install"); self.assertEqual(links(), sorted([".claude/skills/mine", *(f"{a}/skills/{n}" for a in (".claude", ".codex") for n in names)]))
+        self.assertTrue(all((self.home / ".claude/skills" / n).resolve() == ROOT / "skills" / n for n in names)); self.assertNotIn("Skill added", self.run_it(ROOT / "install").stdout)
+        self.run_it(ROOT / "install", "--uninstall"); self.assertEqual(links(), [".claude/skills/mine"])
+        theirs = self.home / ".claude/skills" / names[0]; theirs.mkdir(); done = self.run_it(ROOT / "install", ok=False)
+        self.assertEqual(done.returncode, 1); self.assertIn(str(theirs), done.stderr); self.assertFalse(theirs.is_symlink()); self.run_it(ROOT / "install", "--uninstall"); self.assertTrue(theirs.is_dir())
 
     def test_the_words_go_to_the_right_part(self):
         self.run_it(ROOT / "install"); self.run_it(NAME, "create", "v", "--type", "ml", "--no-install", "--no-git"); at = self.top / "v"

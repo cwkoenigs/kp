@@ -1,6 +1,6 @@
 ---
 name: core
-description: "Create a new Python project from a template and keep its decisions (ADRs) true, with the one command `core`. Use when Clark says make a new project with core, start a project, core create, set up an analysis, ml, command-line, package or streamlit project with core, check my decisions, curate this project, which decisions still hold, or when a push is refused because a decision is not checked. For testing core itself, use core-from-scratch."
+description: "Create a new Python project from a template and keep its decisions (ADRs) true, with the one command `core`. Use when someone says make a new project with core, start a project, core create, set up an analysis, ml, command-line, package or streamlit project with core, check my decisions, curate this project, which decisions still hold, or when a push is refused because a decision is not checked. For testing core itself, use core-from-scratch."
 ---
 
 # core
@@ -23,7 +23,8 @@ core curate --yes
 It asks a model once about each such decision, about two cents each, then marks the older ones and writes `docs/now.md`. Commit what it wrote.
 Without `--yes` it says what that takes and asks; with nobody there it sends nothing. `core curate --check` asks nothing and names what is unchecked.
 
-If `core` is not found, run `~/dev/core/install`.
+If `core` is not found, run `install` in the folder that this skill is linked from, two above the real place of this file.
+If curate says that the model program is missing, not signed in or not allowed, tell the person what it said and stop: nothing was checked.
 
 ## Read the result
 

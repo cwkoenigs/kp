@@ -2,21 +2,71 @@
 
 Creates a project, generates what goes in it, and curates its decisions so they stay true.
 
+## On a new Mac
+
+You need four things. Skip what you have.
+
+1. **Git and Python 3.9 or later.** Apple's command line tools have both:
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. **uv.** It gets Python and the packages for each project:
+
+   ```bash
+   brew install uv
+   ```
+
+   Without Homebrew: see https://docs.astral.sh/uv/getting-started/installation/
+
+3. **One program that asks a model**, signed in: Claude Code, Codex or Cortex Code.
+
+4. **Your name for Git**, once:
+
+   ```bash
+   git config --global user.name "Your Name"
+   git config --global user.email "you@example.com"
+   ```
+
+Then get core and install it. `ADDRESS` is the repository, or the single file `core.bundle`:
+
+```bash
+git clone ADDRESS ~/dev/core
+```
+
+```bash
+~/dev/core/install
+```
+
+This puts the command `core` in `~/.local/bin` and its skills where your agents look for them. It replaces nothing that it did not put there. `install --uninstall` takes them away. If it says that `~/.local/bin` is not on your PATH, add it and open a new terminal:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+```
+
+## Choose who answers
+
+Claude Code is asked unless you say otherwise. For another, put one of these lines in `~/.zshrc` and open a new terminal:
+
+```text
+export CORE_AGENT=codex
+export CORE_AGENT=cortex
+```
+
+`CORE_MODEL`, `CORE_EFFORT` and `CORE_SECONDS` change the model, how hard it thinks and how long it may take.
+
+Curate asks without a person in between: `claude -p`, `codex exec` or `cortex exec`. An account can refuse that. Then curate says so and what to do, checks nothing, and ends with 2.
+
 ## Start
 
-Once on each Mac, in this folder. It puts the command `core` in `~/.local/bin`, and `--uninstall` takes it away:
+From anywhere. The types are `base`, `analysis`, `ml`, `python-cli`, `python-package` and `streamlit-app`:
 
 ```bash
-./install
+core create ~/dev/my-tool --type python-cli
 ```
 
-Then, from anywhere:
-
-```bash
-core create ~/dev/my-tool
-```
-
-It asks for the type of project, makes the files, installs the packages and makes a first commit. It pushes nothing. Run it again whenever you like: it finishes what is missing and rewrites nothing.
+It makes the files, installs the packages and makes a first commit. It pushes nothing. Run it again whenever you like: it finishes what is missing and rewrites nothing.
 
 ## Build
 
@@ -28,13 +78,29 @@ cd ~/dev/my-tool && uv run pytest
 
 ## Decide
 
-When something is settled, or an earlier decision changes, write it as a new file in `docs/adr/` with the next number, or have the agent do it. Leave the old one as it is. Then, in the project:
+When something is settled, or an earlier decision changes, write it as a new file in `docs/adr/` with the next number, or have the agent do it. Leave the old one as it is. A short one is enough:
+
+```bash
+cat > ~/dev/my-tool/docs/adr/008-tests-use-unittest.md <<'END'
+# 8. Tests use unittest
+
+## Status
+
+accepted
+
+## Decision
+
+Tests run with unittest from the standard library.
+END
+```
+
+Then, in the project:
 
 ```bash
 core curate
 ```
 
-It says what asking the model costs, about two cents for each new decision, and waits for a yes. Then it marks the older decisions that changed and writes `docs/now.md`. Commit what it wrote.
+It says what asking the model takes, with Claude about two cents for each new decision, and waits for a yes. Then it marks the older decisions that changed and writes `docs/now.md`. Commit what it wrote.
 
 ## Push
 
@@ -42,22 +108,21 @@ It says what asking the model costs, about two cents for each new decision, and 
 
 ## More
 
-```bash
-core create ~/dev/my-tool --dry-run   # list the files. Writes nothing
-core curate --dry-run                 # how many requests, and about what they cost. Sends nothing
-core curate --yes                     # without asking first, for an agent or a schedule
-core curate --check                   # what is unchecked or out of date. Exit 1 when there is something. Asks nothing
-core curate --rebuild                 # after a merge: make the marks and docs/now.md again. Asks nothing
+```text
+core create ~/dev/my-tool --dry-run   list the files. Writes nothing
+core curate --dry-run                 how many requests, and about what they cost. Sends nothing
+core curate --yes                     without asking first, for an agent or a schedule
+core curate --check                   what is unchecked or out of date. Exit 1 when there is something. Asks nothing
+core curate --rebuild                 after a merge: make the marks and docs/now.md again. Asks nothing
 ```
-
-In this folder `./create` and `./curate` do the same without installing.
 
 Curate writes `docs/now.md`, a marked block under the title of a decision that a later one changed, and one record for each decision in `docs/now/`. Commit all of it. To correct a wrong mark, edit or delete its entry in `docs/now/` and run `--rebuild`.
 
-`CORE_AGENT` is `claude` (default, Opus at medium effort), `codex` or `cortex`. `CORE_MODEL`, `CORE_EFFORT` and `CORE_SECONDS` change the rest.
+## Where it runs, and what it needs from the network
 
-```bash
-python3 skills/core-from-scratch/scripts/from_scratch.py   # everything from nothing in a clean space, twice. Says REPEATABLE, or what differed
-tests/run_all.sh                       # every test, with a stand-in model. Installs each type in a temporary folder
-python3 tests/replay.py ~/dev/adr-now  # the same files as the program this came from, on its saved runs
-```
+- **Tested:** macOS 27 on Apple silicon. **Not tested:** older macOS, Intel Macs and Linux. **Windows: not tested and not supported.**
+- `core create` lets uv download Python from `releases.astral.sh` or `github.com`, and packages from `pypi.org` and `files.pythonhosted.org`. What was downloaded once is used again.
+- On a network with its own package server, set `UV_DEFAULT_INDEX` to it, and `UV_PYTHON_INSTALL_MIRROR` when Python has a mirror too. Where the network checks traffic with its own certificate, set `UV_SYSTEM_CERTS=true`. Core passes these on to uv. None of them has been tried on such a network.
+- `core curate` needs whatever your model program needs. Nothing else goes out.
+
+To work on core itself, begin with `HANDOFF.md`.

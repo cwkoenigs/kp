@@ -153,9 +153,9 @@ def prepare(project: Project, name: str) -> Request:
 class Unchecked(ValueError):
     """A decision could not be checked. What was sent may have cost something all the same."""
 
-    def __init__(self, words: str, costs: list) -> None:
+    def __init__(self, words: str, costs: list, refused: bool = False) -> None:
         super().__init__(words)
-        self.costs = costs
+        self.costs, self.refused = costs, refused            # refused: no other request would be answered either
 
 
 def check(project: Project, name: str) -> tuple[dict, list]:
@@ -167,8 +167,8 @@ def check(project: Project, name: str) -> tuple[dict, list]:
         try:
             text, costs[-1] = model.ask(request.prompt)
             return {"key": adr.key, **understood(project, text, request.older, request.newer, request.asked, request.mine)}, costs
-        except FileNotFoundError as bad:                     # nothing was sent, and nothing will be
-            raise Unchecked(f"{failed}{bad.filename} is not installed", costs[:-1])
+        except model.Refused as bad:                         # no answer now, and none for the others
+            raise Unchecked(f"{failed}{bad}", costs[:-1], refused=True)
         except (ValueError, KeyError, TypeError, AttributeError, OSError) as bad:
             if len(costs) == 2:
                 raise Unchecked(f"{failed}The answer could not be used, twice: {bad}", costs)

@@ -248,6 +248,8 @@ def curate(root: Path, how: argparse.Namespace) -> int:
                 failed.append(str(bad))
                 costs += bad.costs
                 bad_ones.add(name)
+                if bad.refused:
+                    break
                 continue
             due = to_check(project, view(project))
             told += [c for c in result(project, name) if c not in told]
