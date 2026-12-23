@@ -11,4 +11,4 @@ Read `docs/now.md` first: one line for each decision that holds. The details are
 - The system's name is the folder `src/core`. Nothing else in `src/` may spell it out.
 - Standard library only, and Python 3.9 or later.
 - Write a decision as a new file in `docs/adr/`, then run `./curate`. Do not edit `docs/now.md` or the marked blocks.
-- Run `tests/run_all.sh` before a commit.
+- Run `tests/run_all.sh` before a commit. After one that touches install, create, a template, curate or the push check, also run the pattern in `skills/core-from-scratch/SKILL.md`: it tests the last commit in a clean space.

@@ -27,6 +27,7 @@ Curate writes `docs/now.md`, a marked block under the title of a decision that a
 `CORE_AGENT` is `claude` (default, Opus at medium effort), `codex` or `cortex`. `CORE_MODEL`, `CORE_EFFORT` and `CORE_SECONDS` change the rest.
 
 ```bash
+python3 skills/core-from-scratch/scripts/from_scratch.py   # everything from nothing in a clean space, twice. Says REPEATABLE, or what differed
 tests/run_all.sh                       # every test, with a stand-in model. Installs each type in a temporary folder
 python3 tests/replay.py ~/dev/adr-now  # the same files as the program this came from, on its saved runs
 ```
