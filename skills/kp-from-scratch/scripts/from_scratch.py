@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Install core in an empty space, make and curate a project of each type, do it all again, and say what changed. See ../SKILL.md.
+"""Install kp in an empty space, make and curate a project of each type, do it all again, and say what changed. See ../SKILL.md.
 
     from_scratch.py               every type. A stand-in answers for the model, and the space is deleted at the end
     --cold                        begin without saved packages or a Python: uv downloads everything, as on a new Mac
     --space DIR                   work in this new folder and keep it, to look at
-    --core DIR                    another checkout of core, taken at its last commit (the usual one is this one)
+    --kp DIR                    another checkout of kp, taken at its last commit (the usual one is this one)
     --types a,b                   only these types
 
-Exit 0 repeatable, 1 it is not or core did something wrong, 2 a step failed, so nothing was proven."""
+Exit 0 repeatable, 1 it is not or kp did something wrong, 2 a step failed, so nothing was proven."""
 
 import argparse
 import hashlib
@@ -21,7 +21,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-CORE = Path(__file__).resolve().parents[3]
+KP = Path(__file__).resolve().parents[3]
 README = "\nA line that a person wrote.\n"
 DECISION = """# 90. Tests use unittest
 
@@ -49,11 +49,11 @@ class Failed(Exception):
 
 
 class Space:
-    """The empty place, with a home folder of its own and only the programs that core needs."""
+    """The empty place, with a home folder of its own and only the programs that kp needs."""
 
     def __init__(self, top: Path, cold: bool) -> None:
         self.top, self.home, self.work, self.far, self.calls = top, top / "home", top / "work", top / "far", top / "model-calls"
-        self.source, tools, self.wrong = top / "core", top / "tools", []
+        self.source, tools, self.wrong = top / "kp", top / "tools", []
         for folder in (self.home, self.work, self.far, tools, top / "tmp"):
             folder.mkdir()
         uv = shutil.which("uv")
@@ -69,7 +69,7 @@ class Space:
         self.env = {"HOME": str(self.home), "TMPDIR": str(top / "tmp"), "LANG": "en_US.UTF-8", "PATH": f"{self.home}/.local/bin:{tools}:/usr/bin:/bin:/usr/sbin:/sbin",
                     "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "file", "UV_CACHE_DIR": str(top / "cache"), "UV_NO_CONFIG": "1"}
         if not cold:                                         # a copy of the packages the tests saved, and this Mac's Python. Neither is written to
-            saved = CORE / ".cache/uv"
+            saved = KP / ".cache/uv"
             if saved.is_dir():
                 subprocess.run(["cp", "-Rc", saved, top / "cache"], check=False, capture_output=True)
             python = subprocess.run([uv, "python", "find", "--no-project", "3.12"], cwd=top, capture_output=True, text=True).stdout.strip()
@@ -97,7 +97,7 @@ class Space:
         return len(self.calls.read_text().split()) if self.calls.exists() else 0
 
     def must(self, true: bool, words: str) -> None:
-        """Something that core has to do. When it does not, that is the answer, not a failed step."""
+        """Something that kp has to do. When it does not, that is the answer, not a failed step."""
         if not true:
             self.wrong.append(words)
 
@@ -113,13 +113,13 @@ def clone(space: Space, source: Path) -> str:
 
 
 def install(space: Space) -> None:
-    """./install, and `core` is this copy, also from another folder."""
+    """./install, and `kp` is this copy, also from another folder."""
     space.run(space.source / "install")
-    found = shutil.which("core", path=space.env["PATH"])
-    space.must(bool(found) and Path(found).resolve() == space.source / "main", f"install: core on the PATH is {found}, not the copy that was installed")
-    for link in (space.home / agent / "skills" / name for agent in (".claude", ".codex") for name in ("core", "core-from-scratch")):
+    found = shutil.which("kp", path=space.env["PATH"])
+    space.must(bool(found) and Path(found).resolve() == space.source / "main", f"install: kp on the PATH is {found}, not the copy that was installed")
+    for link in (space.home / agent / "skills" / name for agent in (".claude", ".codex") for name in ("kp", "kp-from-scratch")):
         space.must(link.resolve() == space.source / "skills" / link.name, f"install: the skill {link} is not the copy that was installed")
-    space.run("core", at=space.work)
+    space.run("kp", at=space.work)
 
 
 def project(space: Space, kind: str, again: bool) -> None:
@@ -145,12 +145,12 @@ def project(space: Space, kind: str, again: bool) -> None:
             space.must(done.returncode != 0 and space.run("git", "for-each-ref", at=far) == was, f"{name}: the push {when} went through")
             space.must("90-tests-use-unittest" in done.stderr, f"{name}: the push {when} was not refused because of the decision: {done.stderr.strip()[-300:]}")
 
-    made = space.attempt("core", "create", at, "--type", kind, at=space.home)
+    made = space.attempt("kp", "create", at, "--type", kind, at=space.home)
     if again:
         space.must(made.returncode == 0 and "Nothing was changed" in made.stdout, f"{name}: a second create did not leave the project as it was: {(made.stdout + made.stderr).strip()[-300:]}")
     else:
         if made.returncode:
-            raise Failed(f"core create {name}\n{made.stdout}{made.stderr}")
+            raise Failed(f"kp create {name}\n{made.stdout}{made.stderr}")
         space.run("git", "init", "-q", "--bare", "-b", "main", far)
         git("remote", "add", "origin", str(far))
         (at / "README.md").write_text((at / "README.md").read_text(encoding="utf-8") + README, encoding="utf-8")
@@ -161,9 +161,9 @@ def project(space: Space, kind: str, again: bool) -> None:
         decision.write_text(DECISION, encoding="utf-8")
         commit("Decide")
         push(False, "of an unchecked decision")
-    plain = space.attempt("core", "curate", at=at)           # with nobody there to say yes
-    space.must(plain.returncode == (0 if again else 1), f"{name}: core curate without --yes ended with {plain.returncode}: {plain.stderr.strip()[-300:]}")
-    space.run("core", "curate", "--yes", at=at)
+    plain = space.attempt("kp", "curate", at=at)           # with nobody there to say yes
+    space.must(plain.returncode == (0 if again else 1), f"{name}: kp curate without --yes ended with {plain.returncode}: {plain.stderr.strip()[-300:]}")
+    space.run("kp", "curate", "--yes", at=at)
     marked = [f.name for f in (at / "docs/adr").glob("*.md") if "ADR-090" in f.read_text(encoding="utf-8")]
     space.must(len(marked) == 1 and "unittest" in (at / "docs/now.md").read_text(encoding="utf-8"), f"{name}: curate did not mark the older decision and list the new one")
     commit("Curate")
@@ -195,8 +195,8 @@ def fingerprint(space: Space, kinds: list) -> dict:
 
 
 def own(source: Path) -> list:
-    """This Mac's own core and the checkout, which the test may not touch."""
-    link = Path.home() / ".local/bin/core"
+    """This Mac's own kp and the checkout, which the test may not touch."""
+    link = Path.home() / ".local/bin/kp"
     state = subprocess.run(["git", "--no-optional-locks", "status", "--porcelain", "--branch"], cwd=source, capture_output=True, text=True).stdout
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=source, capture_output=True, text=True).stdout
     return [(os.readlink(link), link.lstat().st_mtime_ns) if link.is_symlink() else link.exists(), state, head]
@@ -205,8 +205,8 @@ def own(source: Path) -> list:
 def rehearse(space: Space, source: Path, only: str) -> int:
     """Both passes and the comparison."""
     mine = own(source)
-    print(f"core at    {clone(space, source)[:7]}" + (" (what is not committed is not in the test)" if len(mine[1].splitlines()) > 1 else ""))
-    every = sorted(f.parent.name for f in (space.source / "src/core/generate/templates").glob("*/template.json"))
+    print(f"kp at    {clone(space, source)[:7]}" + (" (what is not committed is not in the test)" if len(mine[1].splitlines()) > 1 else ""))
+    every = sorted(f.parent.name for f in (space.source / "src/kp/generate/templates").glob("*/template.json"))
     kinds = only.split(",") if only else every
     if not kinds or set(kinds) - set(every):
         raise Failed(f"there are these types: {', '.join(every)}")
@@ -215,7 +215,7 @@ def rehearse(space: Space, source: Path, only: str) -> int:
     print(f"1st pass   {len(kinds)} types: installed, created, pushed, refused, curated, pushed. {first} requests to the stand-in", flush=True)
     space.must(first == len(kinds), f"the first pass made {first} requests, not one for each of the {len(kinds)} new decisions")
     before = {} if space.wrong else fingerprint(space, kinds)
-    if before:                                               # a core that is wrong the first time has nothing to repeat
+    if before:                                               # a kp that is wrong the first time has nothing to repeat
         one_pass(space, kinds, again=True)
         again, after = space.asked() - first, fingerprint(space, kinds)
         print(f"2nd pass   the same steps. {again} requests", flush=True)
@@ -223,7 +223,7 @@ def rehearse(space: Space, source: Path, only: str) -> int:
         for key in sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k)):
             old, new = before.get(key), after.get(key)
             space.wrong.append(f"changed: {key}" + (" (new)" if old is None else " (gone)" if new is None else " (written again, with the same words)" if old[:2] == new[:2] and isinstance(old, tuple) else ""))
-    space.must(own(source) == mine, "this Mac's own core or the checkout changed during the test")
+    space.must(own(source) == mine, "this Mac's own kp or the checkout changed during the test")
     if space.wrong:
         print(f"\n{'NOT REPEATABLE' if before else 'WRONG ON THE FIRST PASS'}\n  " + "\n  ".join(space.wrong))
         return 1
@@ -235,7 +235,7 @@ def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("--cold", action="store_true")
     ask.add_argument("--space", type=Path)
-    ask.add_argument("--core", type=Path, default=CORE)
+    ask.add_argument("--kp", type=Path, default=KP)
     ask.add_argument("--types", default="")
     said = ask.parse_args()
     try:
@@ -244,11 +244,11 @@ def main() -> int:
             if top.exists() and (not top.is_dir() or any(top.iterdir())):
                 raise Failed(f"{top} is in use. Name a new folder")
             top.mkdir(parents=True, exist_ok=True)
-            code = rehearse(Space(top, said.cold), said.core.expanduser().resolve(), said.types)
+            code = rehearse(Space(top, said.cold), said.kp.expanduser().resolve(), said.types)
             print(f"Kept: {top}. Every step is in log.txt there.")
             return code
-        with tempfile.TemporaryDirectory(prefix="core from scratch ") as hold:
-            code = rehearse(Space(Path(hold).resolve(), said.cold), said.core.expanduser().resolve(), said.types)
+        with tempfile.TemporaryDirectory(prefix="kp from scratch ") as hold:
+            code = rehearse(Space(Path(hold).resolve(), said.cold), said.kp.expanduser().resolve(), said.types)
         if code:
             print("To look at it, run it again with --space DIR.")
         return code

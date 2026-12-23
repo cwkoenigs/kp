@@ -1,4 +1,4 @@
-# core (the name is not decided)
+# kp
 
 Creates a project, generates what goes in it, and curates its decisions so they stay true.
 
@@ -12,13 +12,13 @@ You need four things. Skip what you have.
    xcode-select --install
    ```
 
-2. **uv.** It gets Python and the packages for each project:
+2. **uv**, which gets Python and the packages for each project, and **gh**, which signs you in to GitHub:
 
    ```bash
-   brew install uv
+   brew install uv gh
    ```
 
-   Without Homebrew: see https://docs.astral.sh/uv/getting-started/installation/
+   Without Homebrew: https://docs.astral.sh/uv/getting-started/installation/ and https://cli.github.com
 
 3. **One program that asks a model**, signed in: Claude Code, Codex or Cortex Code.
 
@@ -29,17 +29,23 @@ You need four things. Skip what you have.
    git config --global user.email "you@example.com"
    ```
 
-Then get core and install it. `ADDRESS` is the repository, or the single file `core.bundle`:
+Then get kp and install it. The repository is private, so sign in to GitHub first, with HTTPS, as somebody who may read it:
 
 ```bash
-git clone ADDRESS ~/dev/core
+gh auth login
 ```
 
 ```bash
-~/dev/core/install
+git clone https://github.com/cwkoenigs/kp.git ~/dev/kp
 ```
 
-This puts the command `core` in `~/.local/bin` and its skills where your agents look for them. It replaces nothing that it did not put there. `install --uninstall` takes them away. If it says that `~/.local/bin` is not on your PATH, add it and open a new terminal:
+Where GitHub cannot be reached, clone the single-file copy instead: `git clone kp.bundle ~/dev/kp`.
+
+```bash
+~/dev/kp/install
+```
+
+This puts the command `kp` in `~/.local/bin` and its skills where your agents look for them. It replaces nothing that it did not put there. `install --uninstall` takes them away. If it says that `~/.local/bin` is not on your PATH, add it and open a new terminal:
 
 ```bash
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
@@ -50,11 +56,11 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 Claude Code is asked unless you say otherwise. For another, put one of these lines in `~/.zshrc` and open a new terminal:
 
 ```text
-export CORE_AGENT=codex
-export CORE_AGENT=cortex
+export KP_AGENT=codex
+export KP_AGENT=cortex
 ```
 
-`CORE_MODEL`, `CORE_EFFORT` and `CORE_SECONDS` change the model, how hard it thinks and how long it may take.
+`KP_MODEL`, `KP_EFFORT` and `KP_SECONDS` change the model, how hard it thinks and how long it may take.
 
 Curate asks without a person in between: `claude -p`, `codex exec` or `cortex exec`. An account can refuse that. Then curate says so and what to do, checks nothing, and ends with 2.
 
@@ -63,7 +69,7 @@ Curate asks without a person in between: `claude -p`, `codex exec` or `cortex ex
 From anywhere. The types are `base`, `analysis`, `ml`, `python-cli`, `python-package` and `streamlit-app`:
 
 ```bash
-core create ~/dev/my-tool --type python-cli
+kp create ~/dev/my-tool --type python-cli
 ```
 
 It makes the files, installs the packages and makes a first commit. It pushes nothing. Run it again whenever you like: it finishes what is missing and rewrites nothing.
@@ -97,7 +103,7 @@ END
 Then, in the project:
 
 ```bash
-core curate
+kp curate
 ```
 
 It says what asking the model takes, with Claude about two cents for each new decision, and waits for a yes. Then it marks the older decisions that changed and writes `docs/now.md`. Commit what it wrote.
@@ -109,11 +115,11 @@ It says what asking the model takes, with Claude about two cents for each new de
 ## More
 
 ```text
-core create ~/dev/my-tool --dry-run   list the files. Writes nothing
-core curate --dry-run                 how many requests, and about what they cost. Sends nothing
-core curate --yes                     without asking first, for an agent or a schedule
-core curate --check                   what is unchecked or out of date. Exit 1 when there is something. Asks nothing
-core curate --rebuild                 after a merge: make the marks and docs/now.md again. Asks nothing
+kp create ~/dev/my-tool --dry-run   list the files. Writes nothing
+kp curate --dry-run                 how many requests, and about what they cost. Sends nothing
+kp curate --yes                     without asking first, for an agent or a schedule
+kp curate --check                   what is unchecked or out of date. Exit 1 when there is something. Asks nothing
+kp curate --rebuild                 after a merge: make the marks and docs/now.md again. Asks nothing
 ```
 
 Curate writes `docs/now.md`, a marked block under the title of a decision that a later one changed, and one record for each decision in `docs/now/`. Commit all of it. To correct a wrong mark, edit or delete its entry in `docs/now/` and run `--rebuild`.
@@ -121,8 +127,8 @@ Curate writes `docs/now.md`, a marked block under the title of a decision that a
 ## Where it runs, and what it needs from the network
 
 - **Tested:** macOS 27 on Apple silicon. **Not tested:** older macOS, Intel Macs and Linux. **Windows: not tested and not supported.**
-- `core create` lets uv download Python from `releases.astral.sh` or `github.com`, and packages from `pypi.org` and `files.pythonhosted.org`. What was downloaded once is used again.
-- On a network with its own package server, set `UV_DEFAULT_INDEX` to it, and `UV_PYTHON_INSTALL_MIRROR` when Python has a mirror too. Where the network checks traffic with its own certificate, set `UV_SYSTEM_CERTS=true`. Core passes these on to uv. None of them has been tried on such a network.
-- `core curate` needs whatever your model program needs. Nothing else goes out.
+- `kp create` lets uv download Python from `releases.astral.sh` or `github.com`, and packages from `pypi.org` and `files.pythonhosted.org`. What was downloaded once is used again.
+- On a network with its own package server, set `UV_DEFAULT_INDEX` to it, and `UV_PYTHON_INSTALL_MIRROR` when Python has a mirror too. Where the network checks traffic with its own certificate, set `UV_SYSTEM_CERTS=true`. kp passes these on to uv. None of them has been tried on such a network.
+- `kp curate` needs whatever your model program needs. Nothing else goes out.
 
-To work on core itself, begin with `HANDOFF.md`.
+To work on kp itself, begin with `HANDOFF.md`.

@@ -12,9 +12,9 @@ A decision is a short file in `docs/adr/`. When a new one is written, a model is
 
 | What | Evidence |
 |---|---|
-| Install, create all six types, curate, push, and all of it again without a change | `skills/core-from-scratch`, with a stand-in for the model |
-| A new agent finds core from a plain request, builds, records a decision, changes one in part, and the next one follows it | `docs/trials/`, with the real Claude, one project |
-| The seven decisions of core itself | checked by the real Claude |
+| Install, create all six types, curate, push, and all of it again without a change | `skills/kp-from-scratch`, with a stand-in for the model |
+| A new agent finds kp from a plain request, builds, records a decision, changes one in part, and the next one follows it | `docs/trials/`, with the real Claude, one project |
+| The seven decisions of kp itself | checked by the real Claude |
 | Curate writes the same as the program it came from | 565 saved decisions, no difference, on 2026-12-23. That comparison is not in this folder any more |
 | A refusal by Claude Code, Codex or Cortex Code is told in plain words, and nothing counts as checked | tests with stand-ins that use the programs' own words |
 
@@ -28,12 +28,17 @@ A decision is a short file in `docs/adr/`. When a new one is written, a model is
 ## What comes next
 
 1. The first real curate on the work machine, with its own agent.
-2. The name. `core` is a placeholder.
+2. Decisions 003, 006 and 007 still say `core`, the name until 2026-12-23. Putting `kp` there means checking them again, for a few cents. Not done, because nobody has said yes to the price.
 3. If that account refuses unattended requests: let curate hand its question to the agent session that is open, and take the answer back through the same checks. Not built, and not decided.
+4. Generators for projects that exist already, such as one that adds a command or a pipeline step. An open question with the owner. Do not build them before it is answered.
+
+## What was left out of ds-preview
+
+kp makes projects from nearly the same templates as an earlier program, ds-preview. It does not have its Snowflake deploy and promote, the Snowflake files of the `ml` type, its project browser, history, saved runs and menu, or its Python generators (`ds dev new`), which add a command, template or deploy step to ds-preview itself.
 
 ## Another name
 
-The command, the settings (`CORE_AGENT`), the note in `pyproject.toml` and the texts in made projects follow from the folder `src/core`: rename it, and they change. By hand: the imports in `main`, `install`, `create`, `curate` and `tests/`; the two folders in `skills/` and their texts; `skills/core-from-scratch/scripts` and `tests`; `README.md`, `AGENTS.md`, this file; and this folder. Before that, run `./install --uninstall`. In `docs/adr/`, a new title or text has to be checked again, which costs about two cents for each. Projects made before the change keep the old name in their push check and in `pyproject.toml`, so choose before making many.
+The command, the settings (`KP_AGENT`), the note in `pyproject.toml` and the texts in made projects follow from the folder `src/kp`: rename it, and they change. By hand: the imports in `main`, `install`, `create`, `curate` and `tests/`; the two folders in `skills/` and their texts; `skills/kp-from-scratch/scripts` and `tests`; `README.md`, `AGENTS.md`, this file; and this folder. Before that, run `./install --uninstall`. In `docs/adr/`, a new title or text has to be checked again, which costs about two cents for each. Projects made before the change keep the old name in their push check and in `pyproject.toml`, so choose before making many.
 
 ## Tests
 
@@ -44,15 +49,15 @@ tests/run_all.sh
 Every test, with a stand-in for the model, in about a minute. The first run downloads packages. It tests the last commit in part, so commit first, and commit again when it finds something. After a change to install, create, a template, curate or the push check, also:
 
 ```bash
-python3 skills/core-from-scratch/scripts/from_scratch.py --cold
+python3 skills/kp-from-scratch/scripts/from_scratch.py --cold
 ```
 
 ## Working rules
 
 - Nothing is spent without a price first and a yes. Tests never ask a real model.
 - Scope: create, generate, curate, for one project. No wiki, nothing across projects, no Snowflake deploy.
-- Derp: code fixes the order, a model only judges, code checks what it says, a second run changes nothing. What got through gets a test and an entry in `skills/core/DECISIONS.md`.
+- Derp: code fixes the order, a model only judges, code checks what it says, a second run changes nothing. What got through gets a test and an entry in `skills/kp/DECISIONS.md`.
 - Never correct a model's answer by hand to make a result look better.
 - Say what was seen, and what was not.
 
-The rules above come from two skills of the owner, `derp` and `code-philosophy`. They live elsewhere and are not included. Core runs and can be continued without them.
+The rules above come from two skills of the owner, `derp` and `code-philosophy`. They live elsewhere and are not included. kp runs and can be continued without them.

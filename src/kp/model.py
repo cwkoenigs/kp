@@ -1,7 +1,7 @@
 """The one place where the system asks a model.
 
 Everything else is code. Which agent answers, and how, is set in the environment: AGENT (claude, codex or cortex), MODEL,
-EFFORT and SECONDS, each with the name of the system in front, such as CORE_AGENT.
+EFFORT and SECONDS, each with the name of the system in front, such as KP_AGENT.
 """
 
 from __future__ import annotations

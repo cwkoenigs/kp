@@ -12,7 +12,7 @@ HELP = f"""{NAME} creates a project from a template, and keeps what it says abou
 
   {NAME} create PROJECT        make a project. It asks for the type, or give --type. Once more: finish what is missing
   {NAME} curate [PROJECT]      mark and list the decisions. Asks before it sends a new one to the model; --yes says yes
-                             PROJECT is this folder when left out
+  {' ' * len(NAME)}                       PROJECT is this folder when left out
   {NAME} curate --check        say what is unchecked. Asks no model
 
   {NAME} create --help and {NAME} curate --help tell the rest."""

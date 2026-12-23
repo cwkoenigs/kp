@@ -1,6 +1,6 @@
-# Decisions about core
+# Decisions about kp
 
-Read this only when core has failed, or let something through. What core is and why is in `docs/adr/`.
+Read this only when kp has failed, or let something through. What kp is and why is in `docs/adr/`.
 
 ## 1. The push check reads the commits that go out
 
@@ -37,8 +37,8 @@ Read this only when core has failed, or let something through. What core is and 
 ## 5. The plain command spends nothing
 
 - **When:** 2026-12-23
-- **What happened:** `core curate`, with no options, sent up to ten requests without asking. Held against derp, that fell short.
-- **Why it got through:** Core was built before anyone read derp's rules.
+- **What happened:** `kp curate`, with no options, sent up to ten requests without asking. Held against derp, that fell short.
+- **Why it got through:** kp was built before anyone read derp's rules.
 - **Decision:** Whatever is sent needs a yes, typed or as `--yes`.
 - **Caught by:** test: `test_with_no_options_it_sends_nothing`
 

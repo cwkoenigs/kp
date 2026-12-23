@@ -17,10 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.dont_write_bytecode = True
-from core import NAME  # noqa: E402
-from core.curate import gather, notice  # noqa: E402
-from core.create import command  # noqa: E402
-from core.generate import render  # noqa: E402
+from kp import NAME  # noqa: E402
+from kp.curate import gather, notice  # noqa: E402
+from kp.create import command  # noqa: E402
+from kp.generate import render  # noqa: E402
 
 KINDS = list(render.kinds())
 DECISION = "# 9. {title}\n\n## Status\n\n{status}\n\n## Decision\n\n{words}\n"
@@ -105,7 +105,7 @@ class Files(Base):
             self.assertEqual(self.create(name, "base", "--dry-run", ok=False).returncode, 1, name)
         for name, kind in (("pytest", "base"), ("pandas", "analysis"), ("streamlit", "streamlit-app")):
             self.assertIn("the project itself uses", self.create(name, kind, "--dry-run", ok=False).stderr, name)
-        for name in ("core", "pandas-notes", "my-tool2"):
+        for name in ("kp", "pandas-notes", "my-tool2"):
             self.create(name, "analysis", "--dry-run")
         self.assertIn("Choose from base", self.create("x", "../base", ok=False).stderr); self.assertIn("no version", self.create("x", "base", "--python", "3", ok=False).stderr)
         self.assertIn('requires-python = ">=3.13,<3.14"', render.render("x", "base", "3.13")["pyproject.toml"])
@@ -417,7 +417,7 @@ class Reviewed(Base):
         (self.templates / "ml/review.json").unlink(); self.assertEqual(len(self.make("u1", "ml")[1]), 3); (self.templates / "analysis/review.json").write_text("{"); self.assertEqual(len(self.make("u2", "analysis")[1]), 2)
 
     def test_the_six_types_were_reviewed_and_say_by_whom(self):
-        from core.generate import decide
+        from kp.generate import decide
         for kind in KINDS:
             review = json.loads((render.TEMPLATES / kind / "review.json").read_text()); texts = render.decisions(kind)
             self.assertEqual(review["digest"], decide.digest(texts), f"the decisions of {kind} changed: read all of them together, then write the new digest in its review.json")

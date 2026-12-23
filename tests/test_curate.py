@@ -17,8 +17,8 @@ ROOT = Path(os.environ.get("UNDER_TEST", HERE.parent))
 RUN = ROOT / "curate"
 sys.path.insert(0, str(ROOT / "src"))
 sys.dont_write_bytecode = True
-from core import NAME, model  # noqa: E402
-from core.curate import adr, command, gather, notice  # noqa: E402
+from kp import NAME, model  # noqa: E402
+from kp.curate import adr, command, gather, notice  # noqa: E402
 
 AGENT = f"{NAME.upper()}_AGENT"
 
@@ -222,7 +222,7 @@ class Requests(Base):
     def test_a_refusal_is_told_in_plain_words(self):
         """The words of the programs themselves. Cortex Code's is what `cortex exec` 1.2.46 says to an account that may not use it."""
         print_mode = "Error: --print mode is not available for subscription/trial accounts."
-        for agent, says, code, words in (("cortex", f"echo '{print_mode}' >&2", 1, ("Cortex Code works for a person, but this account may not", print_mode, "CORE_AGENT=claude")),
+        for agent, says, code, words in (("cortex", f"echo '{print_mode}' >&2", 1, ("Cortex Code works for a person, but this account may not", print_mode, "KP_AGENT=claude")),
                                          ("cortex", f"echo '{print_mode}'", 0, ("this account may not", print_mode)),
                                          ("cortex", "echo 'No Snowflake connections are configured.' >&2", 1, ("Cortex Code is not signed in", "cortex connections list")),
                                          ("codex", "echo 'Not logged in. Run `codex login` or set CODEX_API_KEY.' >&2", 1, ("Codex is not signed in", "Run codex login")),
