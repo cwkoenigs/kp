@@ -3,6 +3,7 @@
     curate [PROJECT]              ask the model once about each new or reworded decision, then mark and list
     curate [PROJECT] --dry-run    say how many requests that takes and about what they cost. Sends and changes nothing
     curate [PROJECT] --check      name what is unchecked or out of date. Asks and changes nothing. Exit 1 when there is something
+    curate --pushed               the same check for every commit of a push, read from the lines that Git gives a pre-push hook
     curate [PROJECT] --rebuild    mark and list again from what is known, such as after a merge. Asks nothing
     curate [PROJECT] --only docs/adr/008-pay-later.md     ask about this decision alone
     --yes                         do not ask first when it takes more than 10 requests
@@ -31,10 +32,11 @@ from collections import Counter
 from pathlib import Path
 
 from .. import model
-from .gather import Project, load, same, tidy, view, write
+from .gather import RECORDS, Project, load, same, tidy, view, write
 from .list import PAGE, page
 from .mark import marked
 from .notice import check, keep, prepare, to_check
+from .pushed import outgoing, tree
 
 MANY = 10                                                    # more requests than this need a yes
 # About what a request takes with claude and opus: measured on 564 requests, dollars as claude reported them in December 2026.
@@ -127,12 +129,15 @@ def main() -> int:
     way = parser.add_mutually_exclusive_group()
     way.add_argument("--dry-run", action="store_true")
     way.add_argument("--check", action="store_true")
+    way.add_argument("--pushed", action="store_true")
     way.add_argument("--rebuild", action="store_true")
     way.add_argument("--only", metavar="ADR")
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--json", action="store_true")
     how = parser.parse_args()
     try:
+        if how.pushed:
+            return pushed()
         root = how.project.resolve()
         if not root.is_dir():
             raise ValueError(f"no such folder: {root}")
@@ -140,6 +145,30 @@ def main() -> int:
     except (ValueError, OSError) as bad:
         print(bad, file=sys.stderr)
         return 1
+
+
+def pushed() -> int:
+    """--pushed: check what each commit holds that goes out, wherever it comes from. Says only what is wrong."""
+    wrong = False
+    for commit, refs in outgoing(sys.stdin.read()).items():
+        said = []
+        try:
+            with tree(commit) as root:
+                if root:
+                    project = load(root)
+                    said = found(project)
+        except (ValueError, OSError) as bad:
+            said = [str(bad)]
+        if said:
+            wrong = True
+            print("\n".join([f"{' and '.join(refs)} at {commit[:8]}:", *(f"  {line}" for line in said)]), file=sys.stderr)
+    return int(wrong)
+
+
+def found(project: Project) -> list[str]:
+    """Everything that is unchecked or out of date, one line each."""
+    old = [f.relative_to(project.root) for f in due_files(project)] + [f"{RECORDS}/{name}.json" for name in project.moved]
+    return [*told_due(project, to_check(project, view(project))), *(f"Out of date: {f}" for f in old)]
 
 
 def look(root: Path, how: argparse.Namespace) -> int:
@@ -150,12 +179,12 @@ def look(root: Path, how: argparse.Namespace) -> int:
         about = estimate(project, due)
         print(json.dumps({**about, "to_check": [project.adrs[n].file.name for n in due]}) if how.json else "\n".join([*told_due(project, due), f"{in_words(about)}. Nothing was sent."]))
         return 0
-    old = [str(f.relative_to(root)) for f in due_files(project)]
+    said = found(project)
     if how.json:
-        print(json.dumps({"to_check": [project.adrs[n].file.name for n in due], "out_of_date": old}))
+        print(json.dumps({"to_check": [project.adrs[n].file.name for n in due], "out_of_date": [line.partition(": ")[2] for line in said[len(due):]]}))
     else:
-        print("\n".join([*told_due(project, due), *(f"Out of date: {f}" for f in old)]) or "Every decision is checked, and every file is up to date.")
-    return 1 if due or old or project.moved else 0
+        print("\n".join(said) or "Every decision is checked, and every file is up to date.")
+    return int(bool(said))
 
 
 def told_due(project: Project, due: dict) -> list[str]:

@@ -7,6 +7,7 @@ import json
 import os
 import pty
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -163,8 +164,77 @@ class Repository(Base):
         (self.top / "home/.local/bin").mkdir(parents=True); (self.top / "home/.local/bin/curate").symlink_to(ROOT / "curate")          # what the line does, but this home folder is not the real one
         self.git(at, "push", "-q", "origin", "main")
         self.decide(at, "Tea."); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x"); done = self.git(at, "push", "-q", "origin", "main", ok=False)
-        self.assertNotEqual(done.returncode, 0); self.assertIn("009-new.md", done.stdout + done.stderr); self.assertIn("Run: curate", done.stderr); self.assertEqual(self.calls(), 0)
+        self.assertNotEqual(done.returncode, 0); self.assertIn("009-new.md", done.stdout + done.stderr); self.assertIn("run: curate", done.stderr); self.assertEqual(self.calls(), 0)
         self.curate(at); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "y"); self.git(at, "push", "-q", "origin", "main")
+
+
+class Pushed(Base):
+    """Review finding 1: the hook checks the commits that go out, not the folder as it happens to be."""
+
+    git, decide = Repository.git, Repository.decide
+
+    def setUp(self):
+        super().setUp(); self.model(); self.create("p", "base", "--no-install"); self.at, self.far = self.top / "p", self.top / "far.git"
+        self.run_it("git", "init", "-q", "--bare", self.far); self.git(self.at, "remote", "add", "origin", self.far)
+        (self.bin / "curate").symlink_to(ROOT / "curate"); (self.top / "tmp").mkdir(); self.env["TMPDIR"] = str(self.top / "tmp")
+
+    def commit(self, words="x"):
+        self.git(self.at, "add", "-A"); self.git(self.at, "commit", "-qm", words); return self.head()
+
+    def head(self, ref="HEAD"):
+        return self.git(self.at, "rev-parse", ref).stdout.strip()
+
+    def push(self, *refs, ok=True):
+        """Push, and see that it touched nothing here and left nothing behind."""
+        was = self.files(self.at), self.git(self.at, "status", "--porcelain").stdout, self.git(self.at, "ls-files", "-s").stdout
+        done = self.git(self.at, "push", "-q", "origin", *refs, ok=False); self.assertEqual(done.returncode == 0, ok, done.stdout + done.stderr)
+        self.assertEqual((self.files(self.at), self.git(self.at, "status", "--porcelain").stdout, self.git(self.at, "ls-files", "-s").stdout), was)
+        self.assertEqual(list((self.top / "tmp").iterdir()), []); self.assertEqual(self.calls(), 0)
+        return done.stdout + done.stderr
+
+    def there(self):
+        """What the other side holds: ref -> commit."""
+        return dict(reversed(l.split()) for l in self.run_it("git", "for-each-ref", "--format=%(objectname) %(refname)", cwd=self.far).stdout.splitlines())
+
+    def test_moving_the_file_away_does_not_help(self):
+        self.push("main"); first = self.head(); self.decide(self.at, "Tea."); self.commit()
+        self.assertIn("009-new.md", self.push("main", ok=False)); self.assertEqual(self.there(), {"refs/heads/main": first})
+        (self.at / "docs/adr/009-new.md").rename(self.top / "009-new.md")
+        self.assertIn("009-new.md", self.push("main", ok=False)); self.assertEqual(self.there(), {"refs/heads/main": first})
+        self.git(self.at, "rm", "-q", "--cached", "docs/adr/009-new.md"); self.push("main", ok=False); self.assertEqual(self.there(), {"refs/heads/main": first})
+
+    def test_unfinished_work_does_not_stop_a_good_commit(self):
+        self.decide(self.at, "Tea."); (self.at / "README.md").write_text("later"); (self.at / "docs/now.md").write_text("half"); self.git(self.at, "add", "README.md")
+        self.push("main"); self.assertEqual(self.there(), {"refs/heads/main": self.head()})
+
+    def test_a_branch_that_is_not_checked_out(self):
+        good = self.head(); self.git(self.at, "checkout", "-qb", "side"); self.decide(self.at, "Tea."); self.commit(); self.git(self.at, "checkout", "-q", "main")
+        self.assertIn("refs/heads/side", self.push("side", ok=False)); self.assertEqual(self.there(), {}); self.push("main:other"); self.assertEqual(self.there(), {"refs/heads/other": good})
+
+    def test_several_refs_one_of_them_bad(self):
+        good = self.head(); self.git(self.at, "tag", "-am", "t", "v1"); self.git(self.at, "branch", "same"); self.push("main", "same", "v1"); self.assertEqual(set(self.there()), {"refs/heads/main", "refs/heads/same", "refs/tags/v1"})
+        self.git(self.at, "checkout", "-qb", "bad"); self.decide(self.at, "Tea."); self.commit(); self.git(self.at, "branch", "good2", good)
+        self.push("good2", "bad", ok=False); self.assertNotIn("refs/heads/good2", self.there()); self.assertNotIn("refs/heads/bad", self.there())
+
+    def test_only_deleting(self):
+        self.push("main", "main:old"); self.decide(self.at, "Tea."); self.commit(); (self.at / "docs/now.md").write_text("x")
+        self.push(":old"); self.assertEqual(set(self.there()), {"refs/heads/main"}); self.push(":main", "HEAD:refs/heads/new", ok=False); self.assertEqual(set(self.there()), {"refs/heads/main"})
+
+    def test_from_another_worktree_and_a_folder_below(self):
+        self.git(self.at, "worktree", "add", "-q", "-b", "wt", self.top / "wt"); self.decide(self.top / "wt", "Tea."); self.git(self.top / "wt", "add", "-A"); self.git(self.top / "wt", "commit", "-qm", "x")
+        self.assertNotEqual(self.git(self.top / "wt/docs", "push", "-q", "origin", "wt", ok=False).returncode, 0); self.assertEqual(self.there(), {})
+        self.git(self.at / "docs", "push", "-q", "origin", "main"); self.assertEqual(self.there(), {"refs/heads/main": self.head()})
+
+    def test_a_branch_without_decisions(self):
+        self.git(self.at, "checkout", "-q", "--orphan", "pages"); self.git(self.at, "rm", "-rqf", "docs", "src", "tests"); (self.at / "index.html").write_text("x"); self.commit(); self.push("pages"); self.assertEqual(set(self.there()), {"refs/heads/pages"})
+        (self.at / "docs").mkdir(); (self.at / "docs/now.md").write_text("- 001 left over"); self.commit(); self.push("pages", ok=False)
+
+    def test_links_are_not_followed(self):
+        (self.top / "secret.md").write_text(DECISION.format(title="x", status="accepted", words="x")); (self.at / "docs/adr/008-l.md").symlink_to(self.top / "secret.md"); self.commit()
+        self.assertIn("is a link", self.push("main", ok=False)); self.assertEqual(self.there(), {})
+
+    def test_without_the_program_nothing_goes_out(self):
+        (self.bin / "curate").unlink(); self.env.update(HOME=str(self.top / "home"), PATH=f"{self.bin}:/usr/bin:/bin"); self.assertIn("is not installed", self.push("main", ok=False)); self.assertEqual(self.there(), {})
 
 
 class Real(Base):

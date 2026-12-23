@@ -1,17 +1,18 @@
 #!/bin/sh
-# Before a push: is every decision in docs/adr checked, and is docs/now.md up to date? Asks no model, changes nothing.
+# Before a push: in the commits that go out, is every decision checked and docs/now.md up to date? Git gives the refs on stdin.
+# It asks no model, changes nothing, and does not look at work that is not committed.
 PATH="$PATH:$HOME/.local/bin"
 if ! command -v curate >/dev/null 2>&1; then
     cat >&2 <<'END'
 Not pushed: the program "curate" is not installed, so nobody checked docs/now.md.
 Install it with one link, from the folder where the program is kept. This project was made with the one in {{program}}:
 
-    mkdir -p ~/.local/bin && ln -s "{{program}}/curate" ~/.local/bin/curate
+    mkdir -p ~/.local/bin && ln -sf "{{program}}/curate" ~/.local/bin/curate
 
 To push without the check: git push --no-verify
 END
     exit 1
 fi
-curate --check </dev/null && exit 0
-echo "Not pushed. Run: curate, then commit what it wrote. To push without the check: git push --no-verify" >&2
+curate --pushed && exit 0
+echo "Not pushed. On that branch, run: curate, then commit what it wrote. To push without the check: git push --no-verify" >&2
 exit 1
