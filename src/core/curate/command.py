@@ -1,0 +1,221 @@
+"""Keep what a project says about its decisions (ADRs) true.
+
+    curate [PROJECT]              ask the model once about each new or reworded decision, then mark and list
+    curate [PROJECT] --dry-run    say how many requests that takes and about what they cost. Sends and changes nothing
+    curate [PROJECT] --check      name what is unchecked or out of date. Asks and changes nothing. Exit 1 when there is something
+    curate [PROJECT] --rebuild    mark and list again from what is known, such as after a merge. Asks nothing
+    curate [PROJECT] --only docs/adr/008-pay-later.md     ask about this decision alone
+    --yes                         do not ask first when it takes more than 10 requests
+    --json                        print the result as one line of JSON
+
+docs/now/008-pay-later.json   what the model answered about ADR-008: the only thing that is kept
+docs/adr/001-pay.md           gets a marked block under its title when a later decision replaced or changed it
+docs/now.md                   one line for each decision that holds, and a list of what is not decided
+
+The model only answers questions. The marks and the page follow from the ADR files and docs/now/, so they can
+always be made again, and a change that no longer counts takes its marks with it. To correct a wrong mark,
+edit or delete its entry in docs/now/ and rebuild.
+
+Exit 0 when it worked, 1 when a decision could not be checked or a file needs a person first.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import sys
+from collections import Counter
+from pathlib import Path
+
+from .. import model
+from .gather import Project, load, same, tidy, view, write
+from .list import PAGE, page
+from .mark import marked
+from .notice import check, keep, prepare, to_check
+
+MANY = 10                                                    # more requests than this need a yes
+# About what a request takes with claude and opus: measured on 564 requests, dollars as claude reported them in December 2026.
+BASE_TOKENS, CHARS_PER_TOKEN, ANSWER_TOKENS = 844, 3.12, 296
+DOLLARS_IN, DOLLARS_OUT = 8 / 1e6, 20 / 1e6
+
+
+# --------------------------------------------------------------------------- the four steps
+
+
+@contextlib.contextmanager
+def alone(root: Path):
+    """Two runs at once write one after the other."""
+    handle = os.open(root, os.O_RDONLY)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(handle)
+
+
+def rebuild(root: Path) -> Project:
+    """Gather, mark and list, without noticing anything new. No request."""
+    with alone(root):
+        project = load(root)
+        tidy(project)
+        for file, text in due_files(project).items():
+            write(file, text)
+    return project
+
+
+def due_files(project: Project) -> dict:
+    """The files that do not say what they should, with what they should say."""
+    seen = view(project)
+    should = {**marked(project, seen), project.root / PAGE: page(project, seen)}
+    return {file: text for file, text in should.items() if not same(file, text)}
+
+
+def notice(root: Path, project: Project, name: str) -> tuple[Project, dict]:
+    """Have one decision checked, keep the answer, and rebuild. Gives the project as it is then, and the cost."""
+    record, cost = check(project, name)
+    with alone(root):
+        keep(project, name, record)
+    return rebuild(root), cost
+
+
+# --------------------------------------------------------------------------- before and after
+
+
+def estimate(project: Project, due: dict) -> dict:
+    """How many requests are due, and about what they take. Counted from the very text that would be sent."""
+    tokens = sum(BASE_TOKENS + len(prepare(project, n).prompt) / CHARS_PER_TOKEN for n in due)
+    known = model.AGENT == "claude" and model.MODEL == "opus"
+    return {"requests": len(due), "tokens": round(tokens), "dollars": round(tokens * DOLLARS_IN + len(due) * ANSWER_TOKENS * DOLLARS_OUT, 2) if known else None}
+
+
+def in_words(about: dict) -> str:
+    """12 requests, about 30,000 tokens, about $0.31."""
+    many = f"{about['requests']} request" + ("" if about["requests"] == 1 else "s")
+    return f"{many}, about {about['tokens']:,} tokens" + (f", about ${about['dollars']:.2f}" if about["dollars"] is not None else f" (no price known for {model.AGENT} {model.MODEL}".rstrip() + ")")
+
+
+def result(project: Project, name: str) -> list[dict]:
+    """What one decision changed, for the person or program that ran this."""
+    seen, out = view(project), []
+    for k, chain in seen.chains.items():
+        for was, state in zip(chain, chain[1:]):
+            if project.adrs[k].status == "accepted" and name in state.by and name not in was.by:
+                out.append({"old": project.adrs[k].order[0], "file": project.adrs[k].file.name, "whole": state.rest == "", "now": state.rest, "again": bool(was.by)})
+    return sorted(out, key=lambda c: c["old"])
+
+
+def agreed(about: dict) -> bool:
+    """Ask the person before many requests. Nobody there is a no."""
+    print(f"This takes {in_words(about)}.", file=sys.stderr)
+    if not sys.stdin.isatty():
+        print("Nothing was asked. Run it again with --yes to go on.", file=sys.stderr)
+        return False
+    print("Go on? [y/N] ", end="", file=sys.stderr, flush=True)
+    return sys.stdin.readline().strip().lower() in ("y", "yes")
+
+
+# --------------------------------------------------------------------------- the command
+
+
+def main() -> int:
+    """Read the command line and do what it asks."""
+    parser = argparse.ArgumentParser(prog="curate", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("project", nargs="?", type=Path, default=Path("."))
+    way = parser.add_mutually_exclusive_group()
+    way.add_argument("--dry-run", action="store_true")
+    way.add_argument("--check", action="store_true")
+    way.add_argument("--rebuild", action="store_true")
+    way.add_argument("--only", metavar="ADR")
+    parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    how = parser.parse_args()
+    try:
+        root = how.project.resolve()
+        if not root.is_dir():
+            raise ValueError(f"no such folder: {root}")
+        return look(root, how) if how.check or how.dry_run else curate(root, how)
+    except (ValueError, OSError) as bad:
+        print(bad, file=sys.stderr)
+        return 1
+
+
+def look(root: Path, how: argparse.Namespace) -> int:
+    """--check and --dry-run: say what would happen. Writes nothing."""
+    project = load(root)
+    due = to_check(project, view(project))
+    if how.dry_run:
+        about = estimate(project, due)
+        print(json.dumps({**about, "to_check": [project.adrs[n].file.name for n in due]}) if how.json else "\n".join([*told_due(project, due), f"{in_words(about)}. Nothing was sent."]))
+        return 0
+    old = [str(f.relative_to(root)) for f in due_files(project)]
+    if how.json:
+        print(json.dumps({"to_check": [project.adrs[n].file.name for n in due], "out_of_date": old}))
+    else:
+        print("\n".join([*told_due(project, due), *(f"Out of date: {f}" for f in old)]) or "Every decision is checked, and every file is up to date.")
+    return 1 if due or old or project.moved else 0
+
+
+def told_due(project: Project, due: dict) -> list[str]:
+    """One line for each decision that nobody compared yet."""
+    return [f"To check: {project.adrs[n].file.relative_to(project.root)} ({why})" for n, why in due.items()]
+
+
+def curate(root: Path, how: argparse.Namespace) -> int:
+    """Ask about what is due, one request for each, and bring every file in line."""
+    project, failed, cost, told = rebuild(root), [], {}, []
+    due = to_check(project, view(project))
+    stopped = False
+    if how.only:
+        name = decision(root, project, how.only)
+        if name in due:
+            try:
+                project, cost = notice(root, project, name)
+            except ValueError as bad:
+                failed.append(str(bad))
+        elif project.adrs[name].status != "accepted":
+            print(f"ADR-{project.adrs[name].label} is {project.adrs[name].status}, so it changes nothing now and was not compared.", file=sys.stderr)
+        told = result(project, name)
+    elif not how.rebuild:
+        stopped = len(due) > MANY and not how.yes and not agreed(estimate(project, due))
+        left = 0 if stopped else float("inf") if how.yes else max(MANY, len(due))         # never more than was agreed to
+        tried: Counter = Counter()
+        bad_ones = set()
+        while left > 0:                                      # one check can make another due, but never without end
+            name = next((n for n in due if tried[n] < 2 and n not in bad_ones), None)
+            if not name:
+                break
+            tried[name] += 1
+            left -= 1
+            try:
+                project, cost = notice(root, project, name)
+            except ValueError as bad:
+                failed.append(str(bad))
+                bad_ones.add(name)
+                continue
+            due = to_check(project, view(project))
+            told += [c for c in result(project, name) if c not in told]
+    due = to_check(project, view(project))
+    wrong = bool(failed or stopped or due and not (how.rebuild or how.only))
+    for line in failed:
+        print(line, file=sys.stderr)
+    if how.json:
+        print(json.dumps({"changes": told, "to_check": [project.adrs[n].file.name for n in due], "cost": cost}, ensure_ascii=False))
+        return int(wrong)
+    for c in told:
+        print(f"{c['file']}: " + ("replaced" if c["whole"] else f"changed in part. Still holds: {c['now']}"))
+    if not (told or wrong or how.rebuild):
+        print("No older decision is changed.")
+    print("\n".join([*told_due(project, due), f"{PAGE} is written" + (f", but {len(due)} still to check." if due else ".")]))
+    return int(wrong)
+
+
+def decision(root: Path, project: Project, said: str) -> str:
+    """The name of the decision in this file."""
+    file = next((f for f in ((root / said).resolve(), Path(said).resolve()) if f.exists()), None)
+    name = next((n for n, a in project.adrs.items() if file and a.file.resolve() == file), None)
+    if not name:
+        raise ValueError(f"{said} is no decision in {project.folder}")
+    return name

@@ -1,0 +1,11 @@
+# Rules for working here
+
+Read `docs/now.md` first: one line for each decision that holds. The details are in the file with that number in `docs/adr/`.
+
+- Every project says what is true now, in its own files. The model notices; the code keeps the record.
+- The four steps of curate, in order: `gather.py`, `notice.py`, `mark.py`, `list.py`, in `src/core/curate/`. `command.py` runs them.
+- Only `src/core/model.py` starts a model. Tests use a stand-in; never call the real one in a test.
+- The system's name is the folder `src/core`. Nothing else in `src/` may spell it out.
+- Standard library only, and Python 3.9 or later.
+- Write a decision as a new file in `docs/adr/`, then run `./curate`. Do not edit `docs/now.md` or the marked blocks.
+- Run `tests/run_all.sh` before a commit.
