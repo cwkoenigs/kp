@@ -277,6 +277,40 @@ class Environment(Base):
         self.create("q8", "base", "--no-install"); self.assertEqual(sorted((self.top / "far/.git").rglob("*")), was); self.assertTrue((self.top / "q8/.git/refs/heads/main").exists())
 
 
+class Reviewed(Base):
+    """Review finding 3: a template's decisions count as checked only when that exact set was reviewed."""
+
+    def setUp(self):
+        super().setUp(); self.model(); self.copy = self.top / "copy"
+        shutil.copytree(ROOT, self.copy, ignore=shutil.ignore_patterns(".git", ".cache", "docs", "tests")); self.templates = self.copy / "src" / NAME / "generate/templates"
+
+    def make(self, name, kind):
+        done = self.run_it(sys.executable, self.copy / "create", name, "--type", kind, "--no-install", "--no-git")
+        return done.stdout, json.loads(self.curate(self.top / name, "--check", "--json", ok=False).stdout)["to_check"]
+
+    def test_a_contradiction_that_nobody_reviewed(self):
+        (self.templates / "python-cli/decisions/3-no-pytest.md").write_text(DECISION.format(title="No pytest", status="accepted", words="Tests never use pytest.").replace("9.", "{{number}}."))
+        said, due = self.make("r1", "python-cli"); self.assertEqual([d[:3] for d in due], ["006", "007", "008"]); self.assertIn("3 first decisions are not checked", said)
+        self.assertEqual(self.make("r2", "base")[1], []); self.assertEqual(self.make("r3", "ml")[1], []); self.assertEqual(self.calls(), 0)
+        self.curate(self.top / "r1"); self.assertEqual(self.calls(), 3); self.curate(self.top / "r1", "--check")
+
+    def test_a_change_below_reaches_every_type(self):
+        file = next((self.templates / "base/decisions").glob("4-*")); file.write_text(file.read_text().replace("pytest", "unittest"))
+        for kind in KINDS:
+            _, due = self.make(f"s-{kind}", kind); self.assertEqual(len(due), len(list((self.top / f"s-{kind}/docs/adr").glob("*.md"))), kind)
+
+    def test_a_missing_or_damaged_review_counts_for_nothing(self):
+        (self.templates / "ml/review.json").unlink(); self.assertEqual(len(self.make("u1", "ml")[1]), 3); (self.templates / "analysis/review.json").write_text("{"); self.assertEqual(len(self.make("u2", "analysis")[1]), 2)
+
+    def test_the_six_types_were_reviewed_and_say_by_whom(self):
+        from core.generate import decide
+        for kind in KINDS:
+            review = json.loads((render.TEMPLATES / kind / "review.json").read_text()); texts = render.decisions(kind)
+            self.assertEqual(review["digest"], decide.digest(texts), f"the decisions of {kind} changed: read all of them together, then write the new digest in its review.json")
+            self.assertTrue(review["by"] and review["how"] and review["on"])
+            record = json.loads(render.render("x", kind, "3.12")["docs/now/001-uv-manages-the-environment.json"]); self.assertIn(review["by"], record["review"]); self.assertEqual(record["by"], "template")
+
+
 class Real(Base):
     """Each type is installed, its tests pass, and the command in its README does what the README says."""
 

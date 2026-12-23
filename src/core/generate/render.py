@@ -2,7 +2,8 @@
 
 A template is a folder in templates/ with a template.json: its description, the template it extends, and a command to try.
 Its other files are copied: a "dot-x" part of a path becomes ".x", "__pkg__" becomes the package, and each {{token}} is filled in.
-A file of a later layer replaces that of an earlier one, but AGENTS.md goes on below it. decisions/ holds what the template chose.
+A file of a later layer replaces that of an earlier one, but AGENTS.md goes on below it. decisions/ holds what the template chose,
+and review.json says who read them together.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import json
 import re
 from pathlib import Path
 
-from .decide import decided
+from .decide import decided, digest
 from .guide import guidance
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
@@ -50,6 +51,30 @@ def home(path: Path) -> str:
     return f"$HOME/{path.relative_to(Path.home())}" if Path.home() in path.parents else str(path)
 
 
+def decisions(kind: str) -> list[tuple[str, str, str]]:
+    """(layer, name, text) for what each layer chose, in the order of their numbers. The texts still have their {{tokens}}."""
+    return [(layer, file.stem.partition("-")[2], file.read_text(encoding="utf-8")) for layer in layers(kind) for file in sorted((TEMPLATES / layer / "decisions").glob("*.md"))]
+
+
+def review(kind: str) -> dict:
+    """Who read the decisions of a type together, and what exactly they read. Empty when nobody did or it cannot be read."""
+    try:
+        said = json.loads((TEMPLATES / kind / "review.json").read_text(encoding="utf-8"))
+        return {k: said[k] for k in ("digest", "by", "on", "how")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def reviews(kind: str) -> list[dict]:
+    """The review that counts for each decision: that of the highest layer whose whole set, with those below it, is still as it was read."""
+    every = decisions(kind)
+    for layer in reversed(layers(kind)):
+        read = decisions(layer)
+        if review(layer).get("digest") == digest(read):
+            return [review(layer)] * len(read) + [{}] * (len(every) - len(read))
+    return [{}] * len(every)
+
+
 def render(name: str, kind: str, python: str) -> dict[str, str]:
     """Path -> text for every file of the project."""
     major, minor = (int(k) for k in python.split("."))
@@ -57,15 +82,15 @@ def render(name: str, kind: str, python: str) -> dict[str, str]:
     tokens = {"name": name, "pkg": package, "tag": VERSION, "description": mine["description"], "program": home(PROGRAM),
               "python_minor": python, "requires_python": f">={major}.{minor},<{major}.{minor + 1}"}
     tokens.update(example=fill(mine["example"], tokens), expected=fill(mine["expected"], tokens))
-    files, decisions = {}, []
+    files = {}
     for layer in layers(kind):
         base = TEMPLATES / layer
-        for source in sorted(p for p in base.rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.name not in ("template.json", ".DS_Store")):
+        for source in sorted(p for p in base.rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.name not in ("template.json", "review.json", ".DS_Store")):
             parts = source.relative_to(base).parts
-            text = fill(source.read_text(encoding="utf-8"), tokens)
             if parts[0] == "decisions":
-                decisions.append((source.stem.partition("-")[2], text))
                 continue
+            text = fill(source.read_text(encoding="utf-8"), tokens)
             path = "/".join("." + part[4:] if part.startswith("dot-") else part for part in parts).replace("__pkg__", package)
             files[path] = files.get(path, "") + text if path == "AGENTS.md" else text
-    return {**files, **guidance(name, kind), **decided(decisions)}
+    first = [(title, fill(text, tokens)) for _, title, text in decisions(kind)]
+    return {**files, **guidance(name, kind), **decided(first, reviews(kind))}

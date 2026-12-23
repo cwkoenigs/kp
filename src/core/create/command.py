@@ -73,6 +73,9 @@ def create(how: argparse.Namespace) -> int:
         return 0
     place(dest, files)
     print(f"Made {dest}, type {kind}, with {len(files)} files.")
+    unread = len([p for p in files if p.startswith("docs/adr/")]) - len([p for p in files if p.startswith("docs/now/")])
+    if unread:
+        print(f"{unread} first decisions are not checked: their template changed after it was reviewed. Run curate in the project before a push.")
     steps = [*([] if how.no_install else [environment]), *([] if how.no_git else [repository])]
     failed = False
     for step in steps:                                       # each is tried, even when the one before it failed

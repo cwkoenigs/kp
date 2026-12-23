@@ -14,4 +14,4 @@ Installing the project gives the command `{{name}}`.
 
 ## Consequences
 
-`uv run {{name}}` runs it without installing.
+`uv run {{name}}` runs it from the project's own environment.
