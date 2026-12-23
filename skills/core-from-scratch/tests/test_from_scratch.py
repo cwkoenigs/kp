@@ -64,7 +64,7 @@ class FromScratch(unittest.TestCase):
 
     def test_a_question_that_is_asked_again_is_caught(self):
         self.broken("src/core/curate/command.py", "    project, failed, costs, told = rebuild(root)",
-                    '    if "unittest" in (root / PAGE).read_text():\n        model.ask("### 1 Tests use pytest")\n    project, failed, costs, told = rebuild(root)')
+                    '    if (root / RECORDS / "090-tests-use-unittest.json").exists():\n        model.ask("### 1 Tests use pytest")\n    project, failed, costs, told = rebuild(root)')
         self.assertIn("the second pass made 1 requests", self.try_it(1))
 
     def test_a_second_create_that_restores_a_file_is_caught(self):
