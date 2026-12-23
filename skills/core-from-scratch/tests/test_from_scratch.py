@@ -79,6 +79,10 @@ class FromScratch(unittest.TestCase):
         self.broken("src/core/install.py", "    if ours(link):\n        print(f\"{NAME} is installed", "    if ours(link):\n        link.unlink(); link.symlink_to(TARGET)\n        print(f\"{NAME} is installed")
         self.assertIn("changed: home/.local/bin/core (written again, with the same words)", self.try_it(1))
 
+    def test_an_install_that_adds_no_skills_is_caught(self):
+        self.broken("src/core/install.py", "return install(link) or add_skills()", "return install(link)")
+        self.assertIn("is not the copy that was installed", self.try_it(1))
+
     def test_a_step_that_fails_proves_nothing(self):
         self.broken("src/core/create/command.py", '    run(dest, "uv", "sync", *(', '    run(dest, "uv", "no-such-command", *(')
         self.assertIn("NOTHING PROVEN", self.try_it(2))
