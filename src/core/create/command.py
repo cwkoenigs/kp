@@ -28,6 +28,11 @@ from pathlib import Path
 from ..generate.render import kinds, render
 
 HOOKS = ".githooks"
+ELSEWHERE = {"VIRTUAL_ENV", "PYTHONHOME", "PYTHONPATH", *(f"GIT_{k}" for k in ("DIR", "WORK_TREE", "INDEX_FILE", "OBJECT_DIRECTORY", "ALTERNATE_OBJECT_DIRECTORIES", "COMMON_DIR",
+                                                                             "NAMESPACE", "PREFIX", "GRAFT_FILE", "SHALLOW_FILE"))}
+SOURCES = tuple(f"UV_{k}" for k in ("CACHE_DIR", "NO_CACHE", "CONFIG_FILE", "NO_CONFIG", "INDEX", "DEFAULT_INDEX", "EXTRA_INDEX_URL", "FIND_LINKS", "NO_INDEX", "KEYRING", "CREDENTIALS", "GITHUB_TOKEN", "HTTP",
+                                  "REQUEST", "NATIVE_TLS", "SYSTEM_CERTS", "INSECURE_HOST", "OFFLINE", "CONCURRENT", "LINK_MODE", "EXCLUDE_NEWER", "NO_PROGRESS",
+                                  "PYTHON_INSTALL", "PYTHON_BIN", "PYTHON_CACHE", "PYTHON_DOWNLOADS", "PYTHON_PREFERENCE", "PYTHON_CPYTHON", "MANAGED_PYTHON", "NO_MANAGED_PYTHON"))
 
 
 def main() -> int:
@@ -128,9 +133,15 @@ def place(dest: Path, files: dict[str, str]) -> None:
         raise
 
 
+def surroundings() -> dict[str, str]:
+    """The environment, without what would send git or uv to another project or have uv install something else.
+    Of uv's own variables only those stay that say where packages and Python come from and how to reach them."""
+    return {k: v for k, v in os.environ.items() if k not in ELSEWHERE and (not k.startswith("UV_") or k.startswith(SOURCES))}
+
+
 def run(dest: Path, *command: str) -> str:
     """Run a program in the project. When it fails, say what it said."""
-    env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    env = surroundings()
     try:
         done = subprocess.run(command, cwd=dest, env={**env, "GIT_TERMINAL_PROMPT": "0"}, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     except FileNotFoundError:
@@ -141,8 +152,18 @@ def run(dest: Path, *command: str) -> str:
 
 
 def environment(dest: Path) -> str:
-    """The packages, in .venv."""
+    """The packages, in .venv. Ready means that its own Python starts and finds the package."""
+    for above in dest.parents:
+        file = above / "pyproject.toml"
+        if file.is_file() and re.search(r"^\s*\[tool\.uv\.workspace\]", file.read_text(encoding="utf-8", errors="replace"), re.M):
+            raise ValueError(f"uv sync did not run: {above} is a uv workspace, and its environment could change. Make the project outside it, or run uv sync yourself")
     run(dest, "uv", "sync")
+    python, package = dest / ".venv/bin/python", dest.name.replace("-", "_")
+    if not python.exists():
+        raise ValueError(f"uv sync ended without an error, but there is no {python}")
+    prefix, module = run(dest, str(python), "-I", "-c", f"import sys, {package}; print(sys.prefix); print({package}.__file__)").splitlines()
+    if Path(prefix).resolve() != (dest / ".venv").resolve() or (dest / "src").resolve() not in Path(module).resolve().parents:
+        raise ValueError(f"the environment is not the one of this project: Python is in {prefix}, the package in {module}")
     return "Environment ready in .venv."
 
 

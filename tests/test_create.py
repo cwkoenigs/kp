@@ -237,6 +237,46 @@ class Pushed(Base):
         (self.bin / "curate").unlink(); self.env.update(HOME=str(self.top / "home"), PATH=f"{self.bin}:/usr/bin:/bin"); self.assertIn("is not installed", self.push("main", ok=False)); self.assertEqual(self.there(), {})
 
 
+class Environment(Base):
+    """Review finding 2: uv works in the new project and nowhere else, and "ready" is only said when it is."""
+
+    def ready(self, name, kind="python-cli"):
+        at = self.top / name; done = self.create(at, kind); self.assertIn("Environment ready", done.stdout)
+        clean = {k: v for k, v in self.env.items() if not k.startswith("UV_")}
+        out = subprocess.run([at / ".venv/bin" / at.name, "hello"], capture_output=True, text=True, env=clean); self.assertEqual(out.stdout, "Hello, world.\n", out.stderr)
+
+    def test_an_environment_of_another_project_is_left_alone(self):
+        foreign = self.top / "foreign"; self.run_it("uv", "venv", "-q", foreign); (foreign / "sentinel").write_text("x"); was = self.files(foreign)
+        self.env["UV_PROJECT_ENVIRONMENT"] = str(foreign); self.ready("q1"); self.assertEqual(self.files(foreign), was)
+
+    def test_one_that_does_not_exist_is_not_made(self):
+        self.env["UV_PROJECT_ENVIRONMENT"] = str(self.top / "none"); self.ready("q2"); self.assertFalse((self.top / "none").exists())
+
+    def test_a_space_in_the_path(self):
+        (self.top / "my work").mkdir(); self.ready("my work/q3")
+
+    def test_other_variables_that_send_uv_elsewhere(self):
+        other = self.top / "other"; self.create("other", "base", "--no-install", "--no-git"); was = self.files(other)
+        self.env.update(UV_PROJECT=str(other), UV_WORKING_DIR=str(other), UV_WORKING_DIRECTORY=str(other), UV_NO_INSTALL_PROJECT="1", UV_NO_DEV="1", UV_FROZEN="1", UV_PYTHON="3.13", VIRTUAL_ENV=str(other / ".venv"))
+        self.ready("q4"); self.assertEqual(self.files(other), was); self.assertTrue((self.top / "q4/uv.lock").exists()); self.assertTrue((self.top / "q4/.venv/bin/pytest").exists())
+
+    def test_ready_is_not_said_when_the_environment_is_not_there(self):
+        fake = self.bin / "uv"; fake.write_text("#!/bin/sh\nexit 0\n"); fake.chmod(0o755); done = self.create("q5", "base", ok=False)
+        self.assertEqual(done.returncode, 1); self.assertNotIn("Environment ready", done.stdout); self.assertIn(".venv", done.stderr)
+
+    def test_inside_a_workspace_of_another_project(self):
+        (self.top / "ws").mkdir(); (self.top / "ws/pyproject.toml").write_text('[project]\nname = "ws"\nversion = "1"\nrequires-python = ">=3.12"\n[tool.uv.workspace]\nmembers = ["*"]\n'); was = self.files(self.top / "ws")
+        done = self.create("ws/q6", "base", ok=False); self.assertEqual(done.returncode, 1); self.assertIn("workspace", done.stderr); self.assertEqual({k: v for k, v in self.files(self.top / "ws").items() if not k.startswith("q6/")}, was)
+        self.assertFalse((self.top / "ws/.venv").exists())
+
+    def test_no_install_starts_no_uv(self):
+        fake = self.bin / "uv"; fake.write_text(f"#!/bin/sh\ntouch {self.top}/started\n"); fake.chmod(0o755); self.create("q7", "base", "--no-install"); self.assertFalse((self.top / "started").exists())
+
+    def test_git_variables_of_another_repository(self):
+        self.run_it("git", "init", "-q", "far"); was = sorted((self.top / "far/.git").rglob("*")); self.env.update(GIT_DIR=str(self.top / "far/.git"), GIT_OBJECT_DIRECTORY=str(self.top / "far/.git/objects"), GIT_COMMON_DIR=str(self.top / "far/.git"))
+        self.create("q8", "base", "--no-install"); self.assertEqual(sorted((self.top / "far/.git").rglob("*")), was); self.assertTrue((self.top / "q8/.git/refs/heads/main").exists())
+
+
 class Real(Base):
     """Each type is installed, its tests pass, and the command in its README does what the README says."""
 
