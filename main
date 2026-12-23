@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""The one command. ./install puts it on the PATH under the name of the system."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+sys.dont_write_bytecode = True
+
+from core.command import main  # noqa: E402
+
+sys.exit(main())

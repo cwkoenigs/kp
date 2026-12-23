@@ -144,7 +144,8 @@ def agreed(about: dict) -> bool:
 
 def main() -> int:
     """Read the command line and do what it asks."""
-    parser = argparse.ArgumentParser(prog="curate", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    prog = Path(sys.argv[0]).name                            # with the name of the system in front, when it was started that way
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__.replace("\n    curate ", f"\n    {prog} "), formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", nargs="?", type=Path, default=Path("."))
     way = parser.add_mutually_exclusive_group()
     way.add_argument("--dry-run", action="store_true")

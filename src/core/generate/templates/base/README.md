@@ -17,7 +17,7 @@ uv run pytest -q
 
 ## What is decided
 
-`docs/now.md` has one line for each decision that holds. After adding or changing one in `docs/adr/`, run `curate`.
+`docs/now.md` has one line for each decision that holds. After adding or changing one in `docs/adr/`, run `{{command}} curate`.
 
 `.githooks/pre-push` checks that before a push. In a new clone, turn it on once:
 

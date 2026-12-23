@@ -25,6 +25,7 @@ import sysconfig
 import tempfile
 from pathlib import Path
 
+from .. import NAME
 from ..generate.render import kinds, render
 
 HOOKS = ".githooks"
@@ -37,7 +38,8 @@ SOURCES = tuple(f"UV_{k}" for k in ("CACHE_DIR", "NO_CACHE", "CONFIG_FILE", "NO_
 
 def main() -> int:
     """Read the command line and make the project."""
-    parser = argparse.ArgumentParser(prog="create", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    prog = Path(sys.argv[0]).name                            # with the name of the system in front, when it was started that way
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__.replace("\n    create ", f"\n    {prog} "), formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", type=Path)
     parser.add_argument("--type", dest="kind", metavar="T", help=", ".join(kinds()))
     parser.add_argument("--dry-run", action="store_true")
@@ -75,7 +77,7 @@ def create(how: argparse.Namespace) -> int:
     print(f"Made {dest}, type {kind}, with {len(files)} files.")
     unread = len([p for p in files if p.startswith("docs/adr/")]) - len([p for p in files if p.startswith("docs/now/")])
     if unread:
-        print(f"{unread} first decisions are not checked: their template changed after it was reviewed. Run curate in the project before a push.")
+        print(f"{unread} first decisions are not checked: their template changed after it was reviewed. Run {NAME} curate in the project before a push.")
     steps = [*([] if how.no_install else [environment]), *([] if how.no_git else [repository])]
     failed = False
     for step in steps:                                       # each is tried, even when the one before it failed

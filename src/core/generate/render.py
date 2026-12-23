@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 
+from .. import NAME
 from .decide import decided, digest
 from .guide import guidance
 
@@ -79,7 +80,7 @@ def render(name: str, kind: str, python: str) -> dict[str, str]:
     """Path -> text for every file of the project."""
     major, minor = (int(k) for k in python.split("."))
     package, mine = name.replace("-", "_"), about(kind)
-    tokens = {"name": name, "pkg": package, "tag": VERSION, "description": mine["description"], "program": home(PROGRAM),
+    tokens = {"name": name, "pkg": package, "tag": VERSION, "description": mine["description"], "program": home(PROGRAM), "command": NAME,
               "python_minor": python, "requires_python": f">={major}.{minor},<{major}.{minor + 1}"}
     tokens.update(example=fill(mine["example"], tokens), expected=fill(mine["expected"], tokens))
     files = {}

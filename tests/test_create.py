@@ -159,12 +159,11 @@ class Repository(Base):
     def test_the_hook(self):
         self.model(); self.create("k", "base", "--no-install"); at = self.top / "k"; self.run_it("git", "init", "-q", "--bare", self.top / "far.git"); self.git(at, "remote", "add", "origin", self.top / "far.git")
         self.env.update(HOME=str(self.top / "home"), PATH=f"{self.bin}:/usr/bin:/bin")
-        done = self.git(at, "push", "-q", "origin", "main", ok=False); self.assertNotEqual(done.returncode, 0); self.assertIn('"curate" is not installed', done.stderr)
-        line = next(l.strip() for l in done.stderr.splitlines() if "ln -s" in l); self.assertIn(str(render.home(ROOT)), line)
-        (self.top / "home/.local/bin").mkdir(parents=True); (self.top / "home/.local/bin/curate").symlink_to(ROOT / "curate")          # what the line does, but this home folder is not the real one
+        done = self.git(at, "push", "-q", "origin", "main", ok=False); self.assertNotEqual(done.returncode, 0); self.assertIn(f'"{NAME}" is not installed', done.stderr)
+        self.assertIn(f'"{render.home(ROOT)}/install"', done.stderr); self.run_it(ROOT / "install")               # what it says, in a home folder of its own
         self.git(at, "push", "-q", "origin", "main")
         self.decide(at, "Tea."); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x"); done = self.git(at, "push", "-q", "origin", "main", ok=False)
-        self.assertNotEqual(done.returncode, 0); self.assertIn("009-new.md", done.stdout + done.stderr); self.assertIn("run: curate", done.stderr); self.assertEqual(self.calls(), 0)
+        self.assertNotEqual(done.returncode, 0); self.assertIn("009-new.md", done.stdout + done.stderr); self.assertIn(f"run: {NAME} curate", done.stderr); self.assertEqual(self.calls(), 0)
         self.curate(at); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "y"); self.git(at, "push", "-q", "origin", "main")
 
 
@@ -176,7 +175,7 @@ class Pushed(Base):
     def setUp(self):
         super().setUp(); self.model(); self.create("p", "base", "--no-install"); self.at, self.far = self.top / "p", self.top / "far.git"
         self.run_it("git", "init", "-q", "--bare", self.far); self.git(self.at, "remote", "add", "origin", self.far)
-        (self.bin / "curate").symlink_to(ROOT / "curate"); (self.top / "tmp").mkdir(); self.env["TMPDIR"] = str(self.top / "tmp")
+        (self.bin / NAME).symlink_to(ROOT / "main"); (self.top / "tmp").mkdir(); self.env["TMPDIR"] = str(self.top / "tmp")
 
     def commit(self, words="x"):
         self.git(self.at, "add", "-A"); self.git(self.at, "commit", "-qm", words); return self.head()
@@ -234,7 +233,7 @@ class Pushed(Base):
         self.assertIn("is a link", self.push("main", ok=False)); self.assertEqual(self.there(), {})
 
     def test_without_the_program_nothing_goes_out(self):
-        (self.bin / "curate").unlink(); self.env.update(HOME=str(self.top / "home"), PATH=f"{self.bin}:/usr/bin:/bin"); self.assertIn("is not installed", self.push("main", ok=False)); self.assertEqual(self.there(), {})
+        (self.bin / NAME).unlink(); self.env.update(HOME=str(self.top / "home"), PATH=f"{self.bin}:/usr/bin:/bin"); self.assertIn("is not installed", self.push("main", ok=False)); self.assertEqual(self.there(), {})
 
 
 class Environment(Base):
@@ -275,6 +274,47 @@ class Environment(Base):
     def test_git_variables_of_another_repository(self):
         self.run_it("git", "init", "-q", "far"); was = sorted((self.top / "far/.git").rglob("*")); self.env.update(GIT_DIR=str(self.top / "far/.git"), GIT_OBJECT_DIRECTORY=str(self.top / "far/.git/objects"), GIT_COMMON_DIR=str(self.top / "far/.git"))
         self.create("q8", "base", "--no-install"); self.assertEqual(sorted((self.top / "far/.git").rglob("*")), was); self.assertTrue((self.top / "q8/.git/refs/heads/main").exists())
+
+
+class Install(Base):
+    """The one command, in a home folder of its own."""
+
+    def setUp(self):
+        super().setUp(); self.home = self.top / "home"; self.link = self.home / ".local/bin" / NAME
+        self.env.update(HOME=str(self.home), PATH=f"{self.home}/.local/bin:/usr/bin:/bin")
+
+    def test_install_twice_and_uninstall_twice(self):
+        for said in ("Installed", "installed already"):
+            self.assertIn(said, self.run_it(ROOT / "install").stdout); self.assertEqual(self.link.resolve(), ROOT / "main")
+        self.assertIn(f"{NAME} create PROJECT", self.run_it(NAME).stdout); self.assertEqual([p.name for p in self.link.parent.iterdir()], [NAME])
+        for said in ("Removed", "not installed"):
+            self.assertIn(said, self.run_it(ROOT / "install", "--uninstall").stdout); self.assertFalse(self.link.is_symlink())
+
+    def test_what_is_not_ours_stays(self):
+        self.link.parent.mkdir(parents=True); (self.top / "theirs").write_text("x")
+        for make in (lambda: self.link.write_text("mine"), lambda: self.link.symlink_to(self.top / "theirs"), lambda: self.link.symlink_to(self.top / "gone"), lambda: self.link.mkdir()):
+            make(); was = os.lstat(self.link)
+            for words in ((), ("--uninstall",)):
+                done = self.run_it(ROOT / "install", *words, ok=False); self.assertEqual(done.returncode, 1); self.assertIn("Nothing was changed", done.stderr); self.assertEqual(os.lstat(self.link), was)
+            self.link.rmdir() if self.link.is_dir() and not self.link.is_symlink() else self.link.unlink()
+
+    def test_another_command_of_that_name(self):
+        other = self.bin / NAME; other.write_text("#!/bin/sh\n"); other.chmod(0o755); self.env["PATH"] = f"{self.home}/.local/bin:{self.bin}:/usr/bin:/bin"
+        done = self.run_it(ROOT / "install", ok=False); self.assertEqual(done.returncode, 1); self.assertIn(str(other), done.stderr); self.assertFalse(self.link.is_symlink())
+        other.unlink(); self.run_it(ROOT / "install"); other.write_text("#!/bin/sh\n"); other.chmod(0o755); self.env["PATH"] = f"{self.bin}:{self.home}/.local/bin:/usr/bin:/bin"
+        self.assertIn("comes first", self.run_it(ROOT / "install", ok=False).stderr)
+
+    def test_a_folder_that_is_not_on_the_path(self):
+        (self.home / ".zshrc").write_text("# mine\n"); self.env["PATH"] = "/usr/bin:/bin"; self.assertIn("is not on your PATH", self.run_it(ROOT / "install").stdout)
+        self.assertEqual((self.home / ".zshrc").read_text(), "# mine\n"); self.assertEqual(sorted(p.name for p in self.home.iterdir()), [".local", ".zshrc"])
+
+    def test_the_words_go_to_the_right_part(self):
+        self.run_it(ROOT / "install"); self.run_it(NAME, "create", "v", "--type", "ml", "--no-install", "--no-git"); at = self.top / "v"
+        self.assertIn("Every decision is checked", self.run_it(NAME, "curate", "--check", cwd=at).stdout); self.assertIn("Every decision is checked", self.run_it(NAME, "curate", at, "--check").stdout)
+        for part in ("create", "curate"):
+            self.assertIn(f"usage: {NAME} {part}", self.run_it(NAME, part, "--help").stdout); self.assertIn(f"usage: {part}", self.run_it(ROOT / part, "--help").stdout)
+            self.assertIn(f"\n    {NAME} {part} ", self.run_it(NAME, part, "--help").stdout)
+        self.assertEqual(self.run_it(NAME, "wiki", ok=False).returncode, 2)
 
 
 class Reviewed(Base):

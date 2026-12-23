@@ -3,16 +3,24 @@
 Creates a project, generates what goes in it, and curates it so it stays true.
 
 ```bash
-./create ~/dev/my-tool --type python-cli    # files, uv sync, first commit, first decisions, and a check before each push
-./create ~/dev/my-tool --dry-run            # list the files. Without --type it asks for one
+./install                             # once on each Mac: puts the command core on the PATH. --uninstall takes it away
 ```
 
 ```bash
-./curate PROJECT              # ask the model once about each new or reworded decision, then mark and list
-./curate PROJECT --dry-run    # how many requests that takes, and about what they cost. Sends nothing
-./curate PROJECT --check      # what is unchecked or out of date. Exit 1 when there is something. Asks nothing
-./curate PROJECT --rebuild    # after a merge: make the marks and docs/now.md again. Asks nothing
+core create ~/dev/my-tool             # files, uv sync, first commit, first decisions, and a check before each push
+core create ~/dev/my-tool --dry-run   # list the files. Writes nothing
 ```
+
+In a project, after adding or changing a decision in `docs/adr/`:
+
+```bash
+core curate                           # ask the model once about each new or reworded decision, then mark and list
+core curate --dry-run                 # how many requests that takes, and about what they cost. Sends nothing
+core curate --check                   # what is unchecked or out of date. Exit 1 when there is something. Asks nothing
+core curate --rebuild                 # after a merge: make the marks and docs/now.md again. Asks nothing
+```
+
+In this folder `./create` and `./curate` do the same without installing.
 
 Curate writes `docs/now.md`, a marked block under the title of a decision that a later one changed, and one record for each decision in `docs/now/`. Commit all of it. To correct a wrong mark, edit or delete its entry in `docs/now/` and run `--rebuild`.
 

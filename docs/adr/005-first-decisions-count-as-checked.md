@@ -2,7 +2,9 @@
 
 ## Status
 
-proposed
+accepted
+
+Accepted on 2026-12-23 by Claude's recommendation, when Clark asked to move ahead. Open to change.
 
 ## Context
 
@@ -10,8 +12,8 @@ A template's own choices do not change one another, so asking a model about them
 
 ## Decision
 
-A template ships its choices as accepted decisions with records that say `"by": "template"`. Making a project asks no model.
+A template ships its choices as accepted decisions with records that say `"by": "template"`. They count only while a review of exactly that set of decisions fits; after a change they ship unchecked. Making a project asks no model.
 
 ## Consequences
 
-Whoever changes a template has to see to it that its decisions still agree.
+Whoever changes a template reads its decisions together again and writes a new review.

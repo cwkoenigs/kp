@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""Put the command on the PATH, or take it off: see install --help."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+sys.dont_write_bytecode = True
+
+from core.install import main  # noqa: E402
+
+sys.exit(main())
