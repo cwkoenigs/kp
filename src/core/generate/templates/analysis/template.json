@@ -1,0 +1,6 @@
+{
+ "description": "An analysis project with a sample notebook and smoke tests.",
+ "extends": "base",
+ "example": "uv run python scripts/run_analysis.py",
+ "expected": "The sample has 3 rows, a sum of 16 and a mean of 5.3333. For a chart, open `notebooks/explore.ipynb` and select this project's `.venv/bin/python` interpreter."
+}

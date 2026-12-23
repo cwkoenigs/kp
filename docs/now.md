@@ -8,6 +8,8 @@ One line for each decision that holds. The details and the reason are in the fil
 ## Only proposed, not agreed
 
 - 003 One place asks the model
+- 004 Projects do not get a copy of the program
+- 005 The first decisions of a new project count as checked
 
 ## To look at
 

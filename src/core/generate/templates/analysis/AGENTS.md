@@ -1,0 +1,2 @@
+- Keep the smoke tests deterministic.
+- Never write credentials into this repository or a notebook output.

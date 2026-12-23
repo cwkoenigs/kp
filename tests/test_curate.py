@@ -448,7 +448,7 @@ class Command(Base):
         self.assertEqual(done.returncode, 1); self.assertIn("but 1 still to check", done.stdout); self.assertEqual(self.calls(), 1); self.assertNotIn("No older decision", done.stdout)
 
     def test_only_one_file_starts_a_model(self):
-        starts = [str(f.relative_to(ROOT)) for f in (ROOT / "src").rglob("*.py") if "/data/" not in str(f) and any(a in f.read_text() for a in ('"claude"', '"codex"', '"cortex"')) and "Popen" in f.read_text()]
+        starts = [str(f.relative_to(ROOT)) for f in (ROOT / "src").rglob("*.py") if any(a in f.read_text() for a in ('"claude"', '"codex"', '"cortex"')) and "Popen" in f.read_text()]
         self.assertEqual(starts, [f"src/{NAME}/model.py"])
         self.assertEqual([f.name for f in (ROOT / "src").rglob("*.py") if "model.ask(" in f.read_text()], ["notice.py"])
 

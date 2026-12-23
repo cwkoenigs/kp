@@ -1,0 +1,6 @@
+{
+ "description": "An importable Python library with example tests.",
+ "extends": "base",
+ "example": "uv run python -c 'from {{pkg}}.metrics import fraction; print(fraction(3, 4))'",
+ "expected": "The example prints `0.75`. The function lives in `src/{{pkg}}/metrics.py`."
+}

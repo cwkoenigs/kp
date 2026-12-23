@@ -1,0 +1,191 @@
+"""create, in temporary folders. No model is called; uv keeps what it downloads in .cache/ here.
+
+    python3 tests/test_create.py          everything
+    python3 tests/test_create.py Real     only the tests that install and run each type
+"""
+import json
+import os
+import pty
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+sys.dont_write_bytecode = True
+from core import NAME  # noqa: E402
+from core.curate import gather, notice  # noqa: E402
+from core.create import command  # noqa: E402
+from core.generate import render  # noqa: E402
+
+KINDS = list(render.kinds())
+DECISION = "# 9. {title}\n\n## Status\n\n{status}\n\n## Decision\n\n{words}\n"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        hold = tempfile.TemporaryDirectory(); self.addCleanup(hold.cleanup)
+        self.top = Path(hold.name).resolve(); self.bin = self.top / "bin"; self.bin.mkdir()
+        (self.top / "home").mkdir()
+        (self.top / "gitconfig").write_text("[user]\nname = t\nemail = t@example.invalid\n[commit]\ngpgsign = false\n")
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "GIT_CONFIG_GLOBAL": str(self.top / "gitconfig"), "GIT_CONFIG_SYSTEM": "/dev/null",
+                    "UV_CACHE_DIR": str(ROOT / ".cache/uv"), "PATH": f"{self.bin}:{os.environ['PATH']}", f"{NAME.upper()}_AGENT": "claude"}
+
+    def run_it(self, *words, cwd=None, ok=True, **more):
+        done = subprocess.run([str(w) for w in words], cwd=cwd or self.top, capture_output=True, text=True, env=self.env, **{"stdin": subprocess.DEVNULL, **more})
+        if ok:
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done
+
+    def create(self, name, kind=None, *words, **more):
+        return self.run_it(sys.executable, ROOT / "create", name, *(["--type", kind] if kind else []), *words, **more)
+
+    def curate(self, at, *words, **more):
+        return self.run_it(sys.executable, ROOT / "curate", at, *words, **more)
+
+    def files(self, at):
+        return {str(f.relative_to(at)): (f.read_bytes(), f.stat().st_mode) for f in at.rglob("*") if f.is_file() and ".git/" not in f"{f.relative_to(at)}"}
+
+    def model(self, **said):
+        """A stand-in that counts how often it is asked."""
+        (self.top / "answer").write_text(json.dumps({"result": json.dumps({"changes": [], "answered": [], "line": "the new line", **said})}))
+        fake = self.bin / "claude"; fake.write_text(f"#!/bin/sh\ncat > /dev/null\necho x >> {self.top}/calls\ncat {self.top}/answer\n"); fake.chmod(0o755)
+
+    def calls(self):
+        return len((self.top / "calls").read_text().split()) if (self.top / "calls").exists() else 0
+
+
+class Files(Base):
+    def test_the_dry_run_lists_what_is_written(self):
+        for kind in KINDS:
+            with self.subTest(kind):
+                listed = [l.strip() for l in self.create(f"a-{kind}", kind, "--dry-run").stdout.splitlines() if l.startswith("  ")]
+                self.assertFalse((self.top / f"a-{kind}").exists())
+                self.create(f"a-{kind}", kind, "--no-install", "--no-git")
+                self.assertEqual(sorted(self.files(self.top / f"a-{kind}")), listed)
+                for path, (data, mode) in self.files(self.top / f"a-{kind}").items():
+                    self.assertNotIn(b"{{", data.replace(b"${{", b""), path); self.assertEqual(bool(mode & 0o111), path == ".githooks/pre-push", path)
+        self.assertEqual([p.name for p in self.top.iterdir() if p.name.startswith(".")], [])
+
+    def test_a_new_project_is_checked_and_needs_no_request(self):
+        self.model()
+        for kind in KINDS:
+            with self.subTest(kind):
+                at = self.top / f"b-{kind}"; self.create(at, kind, "--no-install", "--no-git"); was = self.files(at)
+                self.assertEqual(json.loads(self.curate(at, "--check", "--json").stdout), {"to_check": [], "out_of_date": []})
+                self.assertEqual(json.loads(self.curate(at, "--dry-run", "--json").stdout)["requests"], 0)
+                self.curate(at); self.assertEqual((self.calls(), self.files(at)), (0, was))
+                project = gather.load(at); self.assertEqual(project.notes, [])
+                self.assertGreaterEqual(len(project.adrs), 5); self.assertEqual({a.status for a in project.adrs.values()}, {"accepted"})
+                page = (at / "docs/now.md").read_text(); self.assertNotIn("To look at", page); self.assertEqual(page.count("\n- "), len(project.adrs))
+                self.assertIn("Read `docs/now.md` first", (at / "AGENTS.md").read_text())
+
+    def test_each_type_has_the_decisions_of_its_own_layers(self):
+        plain = {p for p in render.render("x", "base", "3.12") if p.startswith("docs/adr/")}
+        for kind in KINDS[1:]:
+            files = render.render("x", kind, "3.12"); more = {p for p in files if p.startswith("docs/adr/")} - plain
+            self.assertEqual(len(more), len(list((render.TEMPLATES / kind / "decisions").glob("*.md")))); self.assertTrue(more); self.assertTrue(plain < set(files))
+
+    def test_a_second_create_refuses(self):
+        self.create("c", "base", "--no-install", "--no-git"); was = self.files(self.top / "c")
+        done = self.create("c", "ml", ok=False); self.assertEqual(done.returncode, 1); self.assertIn("already exists and was left untouched", done.stderr); self.assertEqual(self.files(self.top / "c"), was)
+        (self.top / "d").symlink_to(self.top / "nowhere"); self.assertEqual(self.create("d", "base", ok=False).returncode, 1); self.assertTrue((self.top / "d").is_symlink())
+
+    def test_names_and_types_that_cannot_be(self):
+        for name in ("My-Tool", "1a", "a--b", "a_b", "class", "json", "a b", "x" * 65):
+            self.assertEqual(self.create(name, "base", "--dry-run", ok=False).returncode, 1, name)
+        for name, kind in (("pytest", "base"), ("pandas", "analysis"), ("streamlit", "streamlit-app")):
+            self.assertIn("the project itself uses", self.create(name, kind, "--dry-run", ok=False).stderr, name)
+        for name in ("core", "pandas-notes", "my-tool2"):
+            self.create(name, "analysis", "--dry-run")
+        self.assertIn("Choose from base", self.create("x", "../base", ok=False).stderr); self.assertIn("no version", self.create("x", "base", "--python", "3", ok=False).stderr)
+        self.assertIn('requires-python = ">=3.13,<3.14"', render.render("x", "base", "3.13")["pyproject.toml"])
+
+    def test_it_asks_for_the_type(self):
+        done = self.create("x", ok=False); self.assertEqual(done.returncode, 1); self.assertIn("--type", done.stderr)
+        for said, kind in (("1", "base"), ("3", KINDS[2]), ("ml", "ml"), ("9", None), ("", None)):
+            with self.subTest(said):
+                here, there = pty.openpty(); os.write(here, f"{said}\n".encode())
+                done = self.create(f"e{said or 'none'}", None, "--dry-run", ok=False, stdin=there); os.close(here); os.close(there)
+                self.assertIn("1  base", done.stdout); self.assertEqual(done.returncode, 0 if kind else 1)
+                self.assertIn(f"type {kind}:" if kind else "Nothing was written", done.stdout + done.stderr)
+
+    def test_nothing_is_left_when_it_fails_half_way(self):
+        with self.assertRaises(OSError):
+            command.place(self.top / "f", {"a": "x", "a/b": "y"})
+        self.assertEqual(sorted(p.name for p in self.top.iterdir()), ["bin", "gitconfig", "home"])
+
+
+class Repository(Base):
+    def git(self, at, *words, **more):
+        return self.run_it("git", *words, cwd=at, **more)
+
+    def decide(self, at, words, status="accepted"):
+        (at / "docs/adr/009-new.md").write_text(DECISION.format(title="New", status=status, words=words))
+
+    def test_first_commit(self):
+        self.create("g", "base", "--no-install"); at = self.top / "g"
+        self.assertEqual(self.git(at, "status", "--porcelain").stdout, ""); self.assertEqual(self.git(at, "rev-list", "--count", "HEAD").stdout.strip(), "1")
+        self.assertEqual(self.git(at, "config", "core.hooksPath").stdout.strip(), ".githooks"); self.assertEqual(self.git(at, "remote").stdout, "")
+
+    def test_git_does_not_know_who_you_are(self):
+        (self.top / "gitconfig").write_text("[user]\nuseConfigOnly = true\n"); done = self.create("h", "base", "--no-install", ok=False)
+        self.assertEqual(done.returncode, 1); self.assertIn("Git does not know who you are", done.stderr); at = self.top / "h"
+        self.assertEqual(self.git(at, "diff", "--cached", "--name-only").stdout, "")
+        for line in done.stderr.splitlines():
+            if line.startswith("  git"):
+                self.run_it("sh", "-c", line, cwd=at)
+        self.assertEqual(self.git(at, "status", "--porcelain").stdout, "")
+
+    def test_a_step_that_fails_is_said_and_the_next_is_tried(self):
+        (self.bin / "uv").write_text("#!/bin/sh\necho 'no network' >&2\nexit 2\n"); (self.bin / "uv").chmod(0o755)
+        done = self.create("i", "base", ok=False); self.assertEqual(done.returncode, 1); self.assertIn("uv sync failed: no network", done.stderr); self.assertIn("Do not run create again", done.stderr)
+        self.assertEqual(self.git(self.top / "i", "rev-list", "--count", "HEAD").stdout.strip(), "1")
+
+    def test_a_new_decision_has_to_be_curated(self):
+        for status, requests in (("accepted", 1), ("proposed", 0)):
+            with self.subTest(status):
+                self.model(changes=[{"old": 4, "how": "whole", "rest": "", "line": "", "open": ""}]); before = self.calls()
+                self.create(f"j-{status}", "base", "--no-install"); at = self.top / f"j-{status}"
+                self.decide(at, "Tests run with unittest.", status); self.assertEqual(self.curate(at, "--check", ok=False).returncode, 1); self.assertEqual(self.calls(), before)
+                self.curate(at); self.assertEqual(self.calls(), before + requests); self.curate(at, "--check")
+                page = (at / "docs/now.md").read_text(); self.assertEqual("- 004 " in page, status == "proposed"); self.assertEqual("## Only proposed" in page, status == "proposed")
+                self.assertEqual("**Replaced by ADR-009.**" in (at / "docs/adr/004-tests-use-pytest.md").read_text(), status == "accepted")
+
+    def test_the_hook(self):
+        self.model(); self.create("k", "base", "--no-install"); at = self.top / "k"; self.run_it("git", "init", "-q", "--bare", self.top / "far.git"); self.git(at, "remote", "add", "origin", self.top / "far.git")
+        self.env.update(HOME=str(self.top / "home"), PATH=f"{self.bin}:/usr/bin:/bin")
+        done = self.git(at, "push", "-q", "origin", "main", ok=False); self.assertNotEqual(done.returncode, 0); self.assertIn('"curate" is not installed', done.stderr)
+        line = next(l.strip() for l in done.stderr.splitlines() if "ln -s" in l); self.assertIn(str(render.home(ROOT)), line)
+        (self.top / "home/.local/bin").mkdir(parents=True); (self.top / "home/.local/bin/curate").symlink_to(ROOT / "curate")          # what the line does, but this home folder is not the real one
+        self.git(at, "push", "-q", "origin", "main")
+        self.decide(at, "Tea."); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x"); done = self.git(at, "push", "-q", "origin", "main", ok=False)
+        self.assertNotEqual(done.returncode, 0); self.assertIn("009-new.md", done.stdout + done.stderr); self.assertIn("Run: curate", done.stderr); self.assertEqual(self.calls(), 0)
+        self.curate(at); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "y"); self.git(at, "push", "-q", "origin", "main")
+
+
+class Real(Base):
+    """Each type is installed, its tests pass, and the command in its README does what the README says."""
+
+    def real(self, kind):
+        self.create(f"l-{kind}", kind); at = self.top / f"l-{kind}"
+        listed = {l.strip() for l in self.create(f"m-{kind}", kind, "--dry-run").stdout.splitlines() if l.startswith("  ")}
+        tracked = set(self.run_it("git", "ls-files", cwd=at).stdout.split()); pkg = lambda p: p.replace("l_", "m_")
+        self.assertEqual({pkg(p) for p in tracked}, listed | {"uv.lock"}); self.assertEqual(self.run_it("git", "status", "--porcelain", cwd=at).stdout, "")
+        self.assertIn(" passed", self.run_it("uv", "run", "pytest", "-q", cwd=at).stdout)
+        example = shlex.split(render.fill(render.about(kind)["example"], {"name": f"l-{kind}", "pkg": f"l_{kind.replace('-', '_')}"}))
+        if kind == "streamlit-app":                          # the page itself, without a server
+            example = ["uv", "run", "python", "-c", "from streamlit.testing.v1 import AppTest; a = AppTest.from_file('app.py').run(timeout=60); assert not a.exception; print(a.table[0].value.to_dict())"]
+        out = self.run_it(*example, cwd=at).stdout
+        self.assertIn({"base": "0.1.0", "analysis": '"mean": 5.3333', "ml": '"status": "complete"', "python-cli": "Hello, Team.", "python-package": "0.75", "streamlit-app": "'West'"}[kind], out)
+        self.curate(at, "--check")
+
+
+for _kind in KINDS:
+    setattr(Real, f"test_{_kind.replace('-', '_')}", lambda self, kind=_kind: self.real(kind))
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,6 @@
+{
+ "description": "An ML project with a sample pipeline.",
+ "extends": "base",
+ "example": "uv run python -m {{pkg}}.job",
+ "expected": "The job prints a count of 3, a sum of 16 and status `complete`. It uses sample data and connects to nothing."
+}

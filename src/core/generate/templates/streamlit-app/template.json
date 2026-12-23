@@ -1,0 +1,6 @@
+{
+ "description": "A Streamlit app with separately tested data logic.",
+ "extends": "base",
+ "example": "uv run streamlit run app.py --server.address=127.0.0.1 --server.headless=true",
+ "expected": "Open the local URL shown in the terminal. The table shows West 5 and East 3. Press Control-C in the terminal to stop the app."
+}

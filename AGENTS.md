@@ -3,7 +3,9 @@
 Read `docs/now.md` first: one line for each decision that holds. The details are in the file with that number in `docs/adr/`.
 
 - Every project says what is true now, in its own files. The model notices; the code keeps the record.
+- The three parts, in order: `create/` puts a project in place, `generate/` makes its files from `templates/`, `curate/` keeps its decisions true. Each uses only the ones after it.
 - The four steps of curate, in order: `gather.py`, `notice.py`, `mark.py`, `list.py`, in `src/core/curate/`. `command.py` runs them.
+- A template is a folder in `src/core/generate/templates/`. What it chooses is in its `decisions/`, one short file each. The decisions of one type may not change one another: they ship as already checked.
 - Only `src/core/model.py` starts a model. Tests use a stand-in; never call the real one in a test.
 - The system's name is the folder `src/core`. Nothing else in `src/` may spell it out.
 - Standard library only, and Python 3.9 or later.

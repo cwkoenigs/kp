@@ -1,0 +1,6 @@
+{
+ "description": "A Python command with a tested entry point.",
+ "extends": "base",
+ "example": "uv run {{name}} hello --name Team",
+ "expected": "The command prints `Hello, Team.` Run `uv run {{name}} --help` to see all options."
+}

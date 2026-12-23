@@ -34,7 +34,7 @@ def one(item) -> tuple:
     name, (tests, swaps) = item
     with tempfile.TemporaryDirectory() as hold:
         copy = Path(hold) / "copy"
-        shutil.copytree(HERE.parent, copy, ignore=shutil.ignore_patterns(".git", "docs", "tests", ".venv"))
+        shutil.copytree(HERE.parent, copy, ignore=shutil.ignore_patterns(".git", "docs", "tests", ".venv", ".cache"))
         for old, new in swaps:
             files = [f for f in copy.rglob("*.py") if old in f.read_text()]
             assert len(files) == 1 and files[0].read_text().count(old) == 1, (name, old, files)
