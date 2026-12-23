@@ -1,0 +1,8 @@
+{
+ "key": "b6c8a103",
+ "line": "The program lives in one place, not copied into projects; a project gets only its decisions, `docs/now.md` and a hook that checks them before a push.",
+ "changes": [],
+ "after": null,
+ "answered": [],
+ "seen": "75ab0612 84d96c40 a6918468"
+}

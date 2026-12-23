@@ -1,0 +1,8 @@
+{
+ "key": "75ab0612",
+ "line": "Only `src/core/model.py` starts a model; every other part gives it a text and gets a text back.",
+ "changes": [],
+ "after": null,
+ "answered": [],
+ "seen": "84d96c40 a6918468"
+}
