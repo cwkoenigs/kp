@@ -26,5 +26,6 @@ One line for each decision that holds. The details and the reason are in the fil
 ## Only proposed, not agreed
 
 - 015 A decision names the older ones that it changes
+- 017 A project that exists already is adopted by adding only
 
-<!-- seal 3 afeea8f8 -->
+<!-- seal 3 7594dd77 -->

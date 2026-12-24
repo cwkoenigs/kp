@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from . import NAME, version
+from .create import adopt
 from .create import command as create
 from .curate import changed, settings
 from .curate import command as curate
@@ -15,6 +16,7 @@ from .setup import guidance, install, skills
 HELP = f"""{NAME} creates a project from a template, and keeps what it says about its decisions true.
 
   {NAME} create PROJECT        make a project. It asks for the type, or give --type. Once more: finish what is missing
+  {NAME} adopt [PROJECT]       look after a project that exists already. It only adds files. --dry-run says which
   {NAME} curate [PROJECT]      mark and list the decisions. Asks before it sends a new one to the model; --yes says yes
   {' ' * len(NAME)}                       PROJECT is this folder when left out
   {NAME} curate --check        say what is unchecked. Asks no model
@@ -33,7 +35,7 @@ OFFLINE = {"--check", "--pushed", "-h", "--help"}              # these never use
 
 def begin(words: list[str]) -> None:
     """What every part needs first, in this one place: newer skills, and a word when the project's rules for agents differ. Neither stops a command."""
-    if words[0] in ("create", "curate", "changes", "settings", "guidance") and not OFFLINE & set(words):
+    if words[0] in ("create", "adopt", "curate", "changes", "settings", "guidance") and not OFFLINE & set(words):
         skills.update()
     if words[0] in ("curate", "changes", "settings", "skills") and not {"--pushed", "-h", "--help"} & set(words):
         root = next((Path(word) for word in words[1:] if not word.startswith("-") and Path(word).is_dir()), Path("."))
@@ -45,7 +47,7 @@ def begin(words: list[str]) -> None:
 
 def main() -> int:
     """Hand the other words to the part that was named."""
-    parts, words = {"create": create, "curate": curate, "changes": changed, "settings": settings, "guidance": guidance, "version": version, "skills": skills, "setup": install}, sys.argv[1:]
+    parts, words = {"create": create, "adopt": adopt, "curate": curate, "changes": changed, "settings": settings, "guidance": guidance, "version": version, "skills": skills, "setup": install}, sys.argv[1:]
     if not words or words[0] in ("-h", "--help", "help"):
         print(HELP)
         return 0

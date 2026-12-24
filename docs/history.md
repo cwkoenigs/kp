@@ -20,5 +20,6 @@ What holds today is in now.md. Written by kp, do not edit.
 | 014 | 2026-12-23 | [The history has a page of its own](adr/014-the-history-has-a-page-of-its-own.md) | choice | - | holds |
 | 015 | 2026-12-23 | [A decision names the older ones that it changes](adr/015-a-decision-names-what-it-changes.md) | choice | - | proposed |
 | 016 | 2026-12-23 | [Small choices are data](adr/016-small-choices-are-data.md) | choice | ADR-001 and ADR-012 | holds |
+| 017 | 2026-12-24 | [A project that exists already is adopted by adding only](adr/017-a-project-that-exists-is-only-added-to.md) | choice | - | proposed |
 
-<!-- seal 3 cfde9204 -->
+<!-- seal 3 78eae1d9 -->

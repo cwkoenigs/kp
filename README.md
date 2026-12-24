@@ -76,6 +76,20 @@ kp create ~/dev/my-tool --type python-cli
 
 It makes the files, installs the packages and makes a first commit. It pushes nothing. Run it again whenever you like: it finishes what is missing and rewrites nothing.
 
+## A project that you already have
+
+In its top folder:
+
+```bash
+kp adopt
+```
+
+It only adds: the rules for agents at the end of `AGENTS.md`, a pointer in `CLAUDE.md` and for Copilot, a first decision in `docs/adr/`, `docs/now.md`, and the check before a push. What is there stays as it is, your own hooks too. `kp adopt --dry-run` lists the files and writes nothing. It commits nothing and asks no model. Decisions that are there already are used, and `kp curate` then says what checking them costs.
+
+To write down what was decided before, ask your agent with the words that `kp adopt` prints. Read what it wrote, set the ones that you agree with to `accepted`, and run `kp curate`.
+
+In another clone, run `kp adopt` once more: Git does not copy the check before a push.
+
 ## Build
 
 Open the project in your agent and say what it should do. The agent reads `AGENTS.md`, which sends it to `docs/now.md`: one line for each decision that holds.
@@ -151,6 +165,7 @@ It says what asking the model takes, with Claude about two cents for each new de
 
 ```text
 kp create ~/dev/my-tool --dry-run   list the files. Writes nothing
+kp adopt --dry-run                  what it would add to a project that exists already. Writes nothing
 kp curate --dry-run                 how many requests, and about what they cost. Sends nothing
 kp curate --yes                     without asking first, for an agent or a schedule
 kp curate --check                   what is unchecked or out of date. Exit 1 when there is something. Asks nothing
