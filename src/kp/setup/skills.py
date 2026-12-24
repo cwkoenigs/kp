@@ -338,7 +338,7 @@ def unlink(ours: Path, dead: bool = False) -> None:
     """Remove the links that lead into this folder of ours, or only those that lead nowhere any more."""
     for folder in AGENTS.values():
         for place in sorted((Path.home() / folder / "skills").glob("*")):
-            if place.is_symlink() and Path(os.readlink(place)).parent == ours and not (dead and place.exists()):
+            if place.is_symlink() and Path(os.readlink(place)).parent == ours and not (dead and (place / "SKILL.md").exists()):
                 place.unlink()
                 print(f"Removed {place}.", file=sys.stderr)
 
