@@ -1,17 +1,15 @@
 ---
 status: accepted
+kind: choice
+date: {{today}}
 ---
 
 # {{number}}. uv manages the environment
 
-## Context
-
-The packages have to be the same on every machine.
-
 ## Decision
 
-uv makes the environment from `pyproject.toml` and `uv.lock`, and both files are committed.
+uv makes the environment from `pyproject.toml` and `uv.lock`, and both files are committed. Add a package with `uv add`, not with pip.
 
-## Consequences
+## Why
 
-Add a package with `uv add`, not with pip.
+The packages are the same on every machine.

@@ -14,7 +14,7 @@ from ... import NAME
 from ...version import update
 
 HERE = Path(__file__).resolve().parent
-REVISION = 1                                                 # one more with every change to a file that a project carries: a test holds them together
+REVISION = 2                                                 # one more with every change to a file that a project carries: a test holds them together
 AGENTS = "AGENTS.md"
 START, END = f"<!-- {NAME} rules {REVISION}: start -->", f"<!-- {NAME} rules: end -->"
 SECTION = rf"<!-- {NAME} rules (\d+): start -->\n.*?<!-- {NAME} rules: end -->"

@@ -386,7 +386,7 @@ class Branches(Base):
 
     def test_different_old_files(self):
         files = self.two(lambda: (self.add(3, "Pay in 45 days."), self.go(3, part(1, "Pay by card."))), lambda: (self.add(4, "Ship on Fridays."), self.go(4, part(2, "Ship by post."))))
-        self.assertEqual(files, ["docs/now.md"])
+        self.assertEqual(sorted(files), ["docs/history.md", "docs/now.md"])
         got = self.rebuild(); self.assertNotIn("<<<<", self.page())
         self.assertIn("(in part; changed by ADR-003)", self.page()); self.assertIn("(in part; changed by ADR-004)", self.page())
         self.assertEqual(got["to_check"], ["004-x.md"]); self.assertIn("ADR-004 has to be checked: it was never compared with ADR-003", self.page())
@@ -394,13 +394,13 @@ class Branches(Base):
 
     def test_the_same_number_on_both(self):
         files = self.two(lambda: (self.add("003-pay.md", "Pay in 45 days."), self.go("003-pay.md", part(1, "Pay by card."))), lambda: (self.add("003-ship.md", "Ship on Fridays."), self.go("003-ship.md", part(2, "Ship by post."))))
-        self.assertEqual(files, ["docs/now.md"])
+        self.assertEqual(sorted(files), ["docs/history.md", "docs/now.md"])
         self.rebuild(); self.assertIn("2 files have the number 003", self.page()); self.assertIn("Changed in part by ADR-003-ship", self.adr(2))
         self.file("003-ship.md").rename(self.file("004-ship.md")); self.rebuild(); self.assertNotIn("have the number", self.page()); self.assertIn("Changed in part by ADR-004.", self.adr(2))
 
     def test_the_same_old_file_on_both(self):
         files = self.two(lambda: (self.add(3, "Pay in 45 days."), self.go(3, part(1, "Pay by card."))), lambda: (self.add(4, "Pay by bank."), self.go(4, part(1, "Pay in 30 days."))))
-        self.assertEqual(set(files), {"docs/now.md", "docs/adr/001-x.md"})
+        self.assertEqual(set(files), {"docs/history.md", "docs/now.md", "docs/adr/001-x.md"})
         got = self.rebuild(); self.assertNotIn("<<<<", self.adr(1)); self.assertEqual(got["to_check"], ["004-x.md"])
         self.go(4, whole(1)); self.assertIn("Pay by card.", self.asked()); self.assertNotIn("To look at", self.page()); self.assertIn("Replaced by ADR-003 and ADR-004", self.adr(1))
 
@@ -604,7 +604,7 @@ class ByHand(Base):
 
     def test_a_fact_in_a_page_with_a_conflict(self):
         def page(): self.edit(self.at / "docs/now.md", "- 003", "- The key rotates on Monday.\n- 003")
-        files = self.fork(lambda: (self.add(4, "Cake."), self.go(4)), lambda: (self.add(5, "Milk."), self.go(5), page())); self.assertEqual(files, ["docs/now.md"]); self.stops("The key rotates on Monday.")
+        files = self.fork(lambda: (self.add(4, "Cake."), self.go(4)), lambda: (self.add(5, "Milk."), self.go(5), page())); self.assertEqual(sorted(files), ["docs/history.md", "docs/now.md"]); self.stops("The key rotates on Monday.")
 
     def test_a_page_that_git_merged_in_parts(self):
         self.fork(lambda: (self.add(4, "Pay cash."), self.go(4, whole(2))), lambda: (self.add(5, "Milk."), self.go(5), self.add(6, "Maybe.", status="proposed"), self.rebuild()))
@@ -631,7 +631,7 @@ class ByHand(Base):
         done = self.plain(); self.assertEqual((done.returncode, self.calls()), (1, calls), done.stderr); self.assertIn("or by an older kp", self.page()); self.assertEqual(self.plain("--yes").returncode, 0); self.assertEqual(self.check()[0], 0)
 
     def test_a_project_of_a_newer_version(self):
-        text = self.page(); (self.at / "docs/now.md").write_text(text.replace("<!-- seal 2", "<!-- seal 3")); was = self.all_files()
+        text = self.page(); (self.at / "docs/now.md").write_text(text.replace("<!-- seal 3", "<!-- seal 4")); was = self.all_files()
         for how in ("--check", "--yes"):
             done = self.plain(how); self.assertEqual((done.returncode, self.all_files()), (2, was)); self.assertIn("newer kp than yours", done.stderr); self.assertIn("pull. Then", done.stderr)
 
@@ -654,7 +654,7 @@ class ByHand(Base):
         (self.at / "a.py").write_text("1"); self.commit("add a"); (self.at / "a.py").write_text("2"); (self.at / "b c.py").write_text("3"); was, calls = self.all_files(), self.calls()
         got = json.loads(main("--json")); self.assertEqual((got["files"], got["new"], len(got["commits"]), got["next"]), (["A a.py"], ["b c.py"], 1, 4)); self.assertEqual((self.all_files(), self.calls()), (was, calls))
         self.add(4, "Cake."); self.go(4); self.commit("decide"); self.assertEqual(json.loads(main("--json"))["files"], [])
-        (self.at / "docs/now.md").write_text(self.page().replace("<!-- seal 2", "<!-- seal 3")); main(ok=2)
+        (self.at / "docs/now.md").write_text(self.page().replace("<!-- seal 3", "<!-- seal 4")); main(ok=2)
 
 
 class Cost(Base):
@@ -741,6 +741,90 @@ class Anything(Base):
                 self.add(20, "Last."); command.rebuild(self.at); self.assertEqual(list((self.at / "docs/now").glob("*.json")), [])
             finally:
                 model.ask = was
+
+
+class Kinds(Base):
+    """Two kinds, dates, and the page with every decision so far."""
+
+    def git(self, *words, on="2026-02-03"):
+        day = f"{on}T12:00:00"
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", self.at, *words], check=True, capture_output=True, text=True, env={**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_DATE": day, "GIT_COMMITTER_DATE": day}).stdout
+
+    def head(self, n, *lines):
+        self.file(n).write_text("\n".join(["---", *lines, "---", ""]) + self.adr(n))
+
+    def commit(self, on="2026-02-03"):
+        self.git("init", "-q"); self.git("add", "-A"); self.git("commit", "-qm", "x", on=on)
+
+    def past(self):
+        return (self.at / "docs/history.md").read_text()
+
+    def row(self, n):
+        return [c.strip() for c in next(line for line in self.past().splitlines() if line.startswith(f"| {n:03d} ")).split(" | ")]
+
+    def fine(self):
+        done = self.run_it("--check"); self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_kind_and_date_ask_nothing_and_sort_the_page(self):
+        for n in (1, 2, 3):
+            self.add(n, f"Tea {n}."); self.go(n)
+        self.assertIn("## No kind given: 3\n\n- 001", self.page()); calls = self.calls()
+        self.head(1, "kind: choice", "date: 2025-01-02"); self.head(3, "Kind: 'Architecture'  # hard to undo", "date: 2025-03-04T10:00:00Z"); self.assertEqual(self.plain().returncode, 0); self.assertEqual(self.calls(), calls); self.fine()
+        page = self.page(); places = [page.index(x) for x in ("## Architecture", "- 003", "## Choices", "- 001", "## No kind given: 1", "- 002")]; self.assertEqual(places, sorted(places)); self.assertNotIn("To look at", page)
+        self.assertEqual((self.row(1)[1], self.row(1)[3], self.row(3)[1], self.row(3)[3], self.row(2)[3]), ("2025-01-02", "choice", "2025-03-04", "architecture", "-"))
+
+    def test_a_kind_or_a_date_that_nobody_understands_is_named(self):
+        self.add(1, "Tea."); self.head(1, "kind: tool", "date: 2026-13-45"); self.go(1); self.assertIn('its kind "tool" is neither', self.page()); self.assertIn('its date "2026-13-45" is no day', self.page()); self.assertIn("No kind given: 1", self.page())
+
+    def test_the_whole_of_a_long_one_is_sent(self):
+        """A change that stands only deep in the reasoning, on either side."""
+        long = lambda n, deep: f"---\nstatus: accepted\nkind: architecture\n---\n\n# {n}. T{n}\n\n## Context\n\n" + "Much happened before. " * 400 + f"\n\n### Then\n\n{deep}\n\n## Options considered\n\n1. **Tea** (chosen).\n2. **Milk.** Lost: it turns.\n\n## Decision\n\nD{n}.\n\n## Consequences\n\n- **More.** The key rotates {n} times.\n"
+        self.file(1).write_text(long(1, "The cellar opens at nine.")); self.go(1); self.file(2).write_text(long(2, "Nobody uses the cellar any more.")); self.go(2, part("001", "D1."))
+        for words in ("The cellar opens at nine.", "Nobody uses the cellar any more.", "Lost: it turns.", "The key rotates 1 times.", "The key rotates 2 times."):
+            self.assertIn(words, self.asked())
+
+    def test_what_became_of_each(self):
+        for n in range(1, 5):
+            self.add(n, f"Tea {n}.", title="Tea | [milk](x)" if n == 1 else None)
+        self.go(1); self.go(2); self.go(3, whole("001"), part("002", "Tea.")); self.go(4); self.add(5, "Beer.", status="proposed"); self.add(6, "Wine.", status="rejected"); self.add(7, "Rum.", status="superseded by ADR-004"); self.add(8, "Gin."); self.rebuild()
+        self.assertEqual([self.row(n)[-1].rstrip(" |") for n in range(1, 9)], ["replaced by ADR-003", "holds in part, changed by ADR-003", "holds", "holds", "proposed", "rejected", "superseded by ADR-004", "holds, not checked yet"]); self.assertNotIn("001 ", self.page().split("## To look at")[0].replace("ADR-001", ""))
+        self.go(8); self.fine(); was = self.all_files(); self.rebuild(); self.assertEqual(self.all_files(), was)
+
+    def test_a_date_comes_from_the_file_then_from_git_and_stays(self):
+        self.add(1, "Tea."); self.go(1); (self.at / "docs/history.md").unlink(); (self.at / "docs/now.md").unlink(); self.commit("2026-02-03")
+        self.file(2).write_text("# 2. T2\n\n## Status\n\naccepted\n\n## Date\n\n2025-11-29\n\n## Decision\n\nMilk.\n\n## Review Date\n\n2027-01-01\n"); self.go(2)
+        self.assertEqual((self.row(1)[1], self.row(2)[1]), ("2026-02-03", "2025-11-29")); self.commit("2026-04-05"); self.fine()
+        self.git("mv", "docs/adr/001-x.md", "docs/adr/001-tea.md"); self.rebuild(); self.assertEqual(self.row(1)[1], "2026-02-03"); self.assertEqual(self.past().count("| T1") + self.past().count("[T1]"), 1); self.assertNotIn("deleted", self.past())
+        self.git("add", "-A"); self.git("commit", "-qm", "y", on="2026-05-06"); here = self.at; page = here / "docs/history.md"                      # and where Git knows less, the page still says it
+        def shallow(name):
+            self.at = here; far = self.top / name; subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{here}", far], check=True, capture_output=True); self.at = far
+        shallow("a"); self.fine(); (self.at / "docs/history.md").unlink(); self.rebuild(); self.assertEqual(self.row(1)[1], "2026-02-03")
+        page.unlink(); self.at = here; self.git("add", "-A"); self.git("commit", "-qm", "z"); shallow("b"); self.rebuild(); self.assertEqual(self.row(1)[1], "unknown")
+
+    def test_a_new_one_has_the_day_of_its_first_curate(self):
+        self.add(1, "Tea."); self.go(1); day = self.row(1)[1]; self.assertRegex(day, r"^20\d\d-\d\d-\d\d$"); self.commit("2031-01-01"); self.fine(); self.rebuild(); self.assertEqual(self.row(1)[1], day)
+
+    def test_a_deleted_one_keeps_its_line_when_it_was_committed(self):
+        for n in (1, 2):
+            self.add(n, f"Tea {n}."); self.go(n)
+        self.commit(); self.add(3, "Milk."); self.go(3); self.file(3).unlink(); self.rebuild(); self.assertNotIn("T3", self.past()); self.fine()
+        self.file(1).unlink(); self.assertEqual(self.run_it("--check").returncode, 1); self.rebuild(); self.assertIn("| T1 (`001-x.md`) | - | deleted |", self.past()); self.fine(); self.commit("2026-03-03"); self.fine(); self.rebuild(); self.fine()
+        self.git("checkout", "-q", "HEAD~1", "--", "docs/adr"); self.rebuild(); self.assertNotIn("deleted", self.past()); self.assertIn("[T1]", self.past())
+
+    def test_a_push_sees_the_page_too(self):
+        self.add(1, "Tea."); self.go(1); self.commit(); check = lambda: subprocess.run([sys.executable, RUN, "--pushed"], cwd=self.at, input=f"refs/heads/main {self.git('rev-parse', 'HEAD').strip()} refs/heads/main {'0' * 40}\n", capture_output=True, text=True)
+        self.assertEqual(check().returncode, 0, check().stderr); (self.at / "docs/history.md").unlink(); self.commit(); self.assertEqual(check().returncode, 1); self.assertIn("docs/history.md", check().stderr)
+
+    def test_words_in_the_page_by_hand_are_kept(self):
+        self.add(1, "Tea."); self.go(1); self.commit(); file = self.at / "docs/history.md"; file.write_text(self.past().replace("| holds |", "| holds, says Kim |") + "We chose tea in the cellar.\n"); was = self.all_files()
+        done = self.run_it("--rebuild"); self.assertEqual(done.returncode, 2); self.assertIn("We chose tea in the cellar.", done.stderr); self.assertIn("says Kim", done.stderr); self.assertEqual(self.all_files(), was)
+        self.assertEqual(self.run_it("--rebuild", "--set-aside").returncode, 0); self.assertIn("in the cellar", (self.at / "docs/set-aside.md").read_text()); self.assertNotIn("Kim", self.past()); self.assertEqual(self.row(1)[1], self.row(1)[1]); self.fine()
+
+    def test_two_branches_meet(self):
+        self.add(1, "Tea."); self.go(1); self.commit(); main = self.git("branch", "--show-current").strip()
+        self.git("checkout", "-qb", "b"); self.add(2, "Milk."); self.go(2); self.commit(); self.git("checkout", "-q", main); self.add("003-y.md", "Rum."); self.go("003-y.md"); self.commit()
+        with self.assertRaises(subprocess.CalledProcessError): self.git("merge", "b")
+        self.rebuild(); self.assertEqual([self.row(n)[0] for n in (1, 2, 3)], ["| 001", "| 002", "| 003"]); self.assertNotIn("<<<", self.past()); self.assertNotIn("deleted", self.past())
 
 
 if __name__ == "__main__":

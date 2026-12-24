@@ -1,17 +1,15 @@
 ---
 status: accepted
+kind: choice
+date: {{today}}
 ---
 
 # {{number}}. Tests use pytest
 
-## Context
-
-The project should show that it works before anything is changed.
-
 ## Decision
 
-Tests are in `tests/` and run with pytest.
+Tests are in `tests/` and run with pytest: `uv run pytest`.
 
-## Consequences
+## Why
 
-`uv run pytest` runs them all.
+One command shows that the project works before anything is changed.

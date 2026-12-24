@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .gather import FOLDERS, PAGE, RECORDS
+from .gather import FOLDERS, HISTORY, PAGE, RECORDS
 
 
 def git(*words: str, given: bytes = b"", at: Path | None = None) -> bytes:
@@ -40,7 +40,7 @@ def tree(commit: str, at: Path | None = None):
         about, _, name = entry.partition(b"\t")
         mode, _, key = about.decode().split()
         path = os.fsdecode(name)
-        if any(path == f or path.startswith(f"{f}/") or mode == "120000" and f.startswith(f"{path}/") for f in (*FOLDERS, RECORDS, PAGE)):
+        if any(path == f or path.startswith(f"{f}/") or mode == "120000" and f.startswith(f"{path}/") for f in (*FOLDERS, RECORDS, PAGE, HISTORY)):
             if mode not in ("100644", "100755"):
                 raise ValueError(f"{path} is a link to somewhere else, so it cannot be checked")
             found.append((path, key))

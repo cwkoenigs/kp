@@ -6,7 +6,7 @@ For whoever continues this, a person or a new agent session. Read this, then `do
 
 One system for one project: create it, generate what goes in it, and curate its decisions so they stay true. The belief: **every project says what is true now, in its own files. The model notices; the code keeps the record.**
 
-A decision is a short file in `docs/adr/`. When a new one is written, a model is asked once which older ones it changes and what of them still holds. Code writes the answer down in `docs/now/`, puts a mark in the older file, and makes `docs/now.md`, which every agent reads first. A push with an unchecked decision is refused.
+A decision is a file in `docs/adr/`: a short one for a choice, a longer one for architecture. When a new one is written, a model is asked once which older ones it changes and what of them still holds. Code writes the answer down in `docs/now/`, puts a mark in the older file, and makes `docs/now.md`, which every agent reads first, and `docs/history.md`, with every decision so far. A push with an unchecked decision is refused.
 
 ## What works, and how we know
 
@@ -19,7 +19,7 @@ A decision is a short file in `docs/adr/`. When a new one is written, a model is
 | The seven accepted decisions of kp itself | checked by the real Claude |
 | Curate writes the same as the program it came from | 565 saved decisions, no difference, on 2026-12-23. That comparison is not in this folder any more |
 | A refusal by Claude Code, Codex or Cortex Code is told in plain words, and nothing counts as checked | tests with stand-ins that use the programs' own words |
-| A new agent, with one plain request and no hints, finds the skill through `AGENTS.md`, writes what was decided, asks before it spends, and leaves the rest proposed. Without kp it writes the same and says that it is unchecked | one trial each on 2026-12-24, on a made-up project with a stand-in for the check |
+| A new agent, with one plain request and no hints, finds the skill through `AGENTS.md`, writes what was decided, asks before it spends, and leaves the rest proposed. Without kp it writes the same and says that it is unchecked | one trial each on 2026-12-23, on a made-up project with a stand-in for the check |
 
 ## What is not proven
 
@@ -34,11 +34,9 @@ A decision is a short file in `docs/adr/`. When a new one is written, a model is
 
 ## What comes next
 
-0. Decisions 008, 009 and 011 are proposed: how kp treats edits by hand, how a project tells agents the rules, and where a fact about a file is kept. The program does all three already. Decision 010, the skills that update themselves, is accepted and not checked yet: `./curate --yes` costs about two cents, and nobody has said yes to it.
 1. The first real curate on the work machine, with its own agent.
-2. Decisions 003, 006 and 007 still say `core`, the name until 2026-12-23. Putting `kp` there means checking them again, for a few cents. Not done, because nobody has said yes to the price.
-3. If that account refuses unattended requests: let curate hand its question to the agent session that is open, and take the answer back through the same checks. Not built, and not decided.
-4. Generators for projects that exist already, such as one that adds a command or a pipeline step. An open question with the owner. Do not build them before it is answered.
+2. If that account refuses unattended requests: let curate hand its question to the agent session that is open, and take the answer back through the same checks. Not built, and not decided.
+3. Generators for projects that exist already, such as one that adds a command or a pipeline step. An open question with the owner. Do not build them before it is answered.
 
 ## What was left out of ds-preview
 

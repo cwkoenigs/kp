@@ -2,6 +2,8 @@
 
 Creates a project, generates what goes in it, and curates its decisions so they stay true.
 
+**This repository is its own example.** Its decisions are in [docs/adr](docs/adr), what holds today is in [docs/now.md](docs/now.md), and every decision so far is in [docs/history.md](docs/history.md). kp wrote the last two.
+
 ## On a new Mac
 
 You need four things. Skip what you have.
@@ -90,6 +92,8 @@ When something is settled, or an earlier decision changes, write it as a new fil
 cat > ~/dev/my-tool/docs/adr/008-tests-use-unittest.md <<'END'
 ---
 status: accepted
+kind: choice
+date: 2026-12-23
 ---
 
 # 8. Tests use unittest
@@ -97,8 +101,22 @@ status: accepted
 ## Decision
 
 Tests run with unittest from the standard library.
+
+## Why
+
+The project then needs no test package.
 END
 ```
+
+There are two kinds. Ask: **would undoing this mean rethinking the project?**
+
+| | `kind: choice` | `kind: architecture` |
+|---|---|---|
+| For | a tool, a default, a name | what the project believes, how it is built, what is hard to undo |
+| Has | the decision and one line of why | context, options considered, decision, consequences, as long as it needs |
+| Example here | [003](docs/adr/003-one-place-asks-the-model.md) | [010](docs/adr/010-kp-keeps-the-skills-up-to-date.md) |
+
+The forms for both are in `ds-skills`, and the skill `kp-changes` uses them. The model reads the whole text of either, so a longer one costs a little more. `kind` and `date` cost nothing to add later. A decision without a kind stays valid, and `docs/now.md` says how many there are.
 
 Then, in the project:
 
@@ -106,7 +124,7 @@ Then, in the project:
 kp curate
 ```
 
-It says what asking the model takes, with Claude about two cents for each new decision, and waits for a yes. Then it marks the older decisions that changed and writes `docs/now.md`. Commit what it wrote.
+It says what asking the model takes, with Claude about two cents for each new decision, and waits for a yes. Then it marks the older decisions that changed and writes `docs/now.md`, with what holds today, and `docs/history.md`, with every decision so far. Commit what it wrote.
 
 ## Push
 
@@ -128,13 +146,13 @@ kp setup                            the same as install: mend the links, fetch t
 kp curate --set-aside               move what somebody wrote in docs/now.md to docs/set-aside.md, and go on
 ```
 
-Curate writes `docs/now.md`, a marked block under the title of a decision that a later one changed, and one record for each decision in `docs/now/`. Commit all of it. To correct a wrong mark, edit `changes` or `line` in its record in `docs/now/` and run `--rebuild`: the page then says that a person did.
+Curate writes `docs/now.md`, `docs/history.md`, a marked block under the title of a decision that a later one changed, and one record for each decision in `docs/now/`. Commit all of it. To correct a wrong mark, edit `changes` or `line` in its record in `docs/now/` and run `--rebuild`: the page then says that a person did.
 
 ## When agents edit the files
 
 They will, and some have no kp. Decisions in `docs/adr/` are theirs to write. The rest is noticed:
 
-- **Written by hand in `docs/now.md`, a marked block or a record:** `kp curate` changes nothing, shows the lines, and says where they belong. `kp curate --set-aside` keeps them in `docs/set-aside.md` and goes on.
+- **Written by hand in `docs/now.md`, `docs/history.md`, a marked block or a record:** `kp curate` changes nothing, shows the lines, and says where they belong. `kp curate --set-aside` keeps them in `docs/set-aside.md` and goes on.
 - **A merge conflict in these files:** run `kp curate` once. It asks the model only when two decisions never met.
 - **A file in `docs/adr/` that cannot be read as a decision:** it is named, and nothing is called checked until it is mended.
 - **No kp on that machine:** the agent writes the decision and says that it is unchecked. The next one with kp checks it.
@@ -169,7 +187,7 @@ kp guidance --restore
 kp curate
 ```
 
-The first shows which rules for agents are missing or differ. The second writes them. In `AGENTS.md` it changes only its own marked part, so take out older lines there that say the same. In the check before a push it replaces the whole file. The third adds the seals and asks no model for what was checked before. Commit it all.
+The first shows which rules for agents are missing or differ. The second writes them. In `AGENTS.md` it changes only its own marked part, so take out older lines there that say the same. In the check before a push it replaces the whole file. The third adds the seals and the history, and asks no model for what was checked before. Commit it all.
 
 ## Where it runs, and what it needs from the network
 

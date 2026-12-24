@@ -1,17 +1,15 @@
 ---
 status: accepted
+kind: choice
+date: {{today}}
 ---
 
 # {{number}}. The pipeline has four steps
 
-## Context
-
-Each step should be readable and testable alone.
-
 ## Decision
 
-The pipeline makes features, trains, predicts and then checks the run, with one module for each step.
+The pipeline makes features, trains, predicts and then checks the run, with one module for each step. Only `pipeline.py` knows the order.
 
-## Consequences
+## Why
 
-`pipeline.py` is the only module that knows the order.
+Each step can be read and tested alone.

@@ -12,9 +12,10 @@
 
 docs/now/008-pay-later.json   what the model answered about ADR-008: the only thing that is kept
 docs/adr/001-pay.md           gets a marked block under its title when a later decision replaced or changed it
-docs/now.md                   one line for each decision that holds, and a list of what is not decided
+docs/now.md                   one line for each decision that holds, architecture first, and a list of what is not decided
+docs/history.md               every decision there ever was, with its date, its kind and what became of it
 
-The model only answers questions. The marks and the page follow from the ADR files and docs/now/, so they can
+The model only answers questions. The marks and the pages follow from the ADR files and docs/now/, so they can
 always be made again, and a change that no longer counts takes its marks with it. To correct a wrong mark, a person
 can edit "changes" or "line" in its record in docs/now/ and rebuild: the page then says so. Each file has a seal, so an
 edit by hand is noticed. What was written there is shown and never dropped, and a record whose "key" or "seen" was
@@ -37,7 +38,7 @@ from pathlib import Path
 from .. import NAME, model
 from .byhand import ASIDE, by_hand, set_aside, should
 from .byhand import told as told_by_hand
-from .gather import PAGE, RECORDS, Project, load, same, tidy, view, write
+from .gather import HISTORY, PAGE, RECORDS, Project, load, same, tidy, view, write
 from .notice import Unchecked, check, keep, prepare, to_check
 from .pushed import outgoing, tree
 
@@ -71,7 +72,7 @@ def rebuild(root: Path, aside: bool = False) -> Project:
             set_aside(project, found)
             project = load(root)
             project.told.append(f"What was written by hand is now in {ASIDE}.")
-        project.told += [f"{f.relative_to(root)}: the merge conflict is settled." for f in (project.root / PAGE, *(a.file for a in project.adrs.values())) if f.is_file() and b"\n<<<<<<< " in b"\n" + f.read_bytes()]
+        project.told += [f"{f.relative_to(root)}: the merge conflict is settled." for f in (project.root / PAGE, project.root / HISTORY, *(a.file for a in project.adrs.values())) if f.is_file() and b"\n<<<<<<< " in b"\n" + f.read_bytes()]
         tidy(project)
         for file, text in due_files(project).items():
             write(file, text)
@@ -294,7 +295,7 @@ def curate(root: Path, how: argparse.Namespace) -> int:
         print("No older decision is changed.")
     if costs:
         print(spent(total(costs)))
-    print("\n".join([*told_due(project, due), *told_unread(project), f"{PAGE} is written" + (f", but {len(due)} still to check." if due else ".")]))
+    print("\n".join([*told_due(project, due), *told_unread(project), f"{PAGE} and {HISTORY} are written" + (f", but {len(due)} still to check." if due else ".")]))
     return wrong
 
 

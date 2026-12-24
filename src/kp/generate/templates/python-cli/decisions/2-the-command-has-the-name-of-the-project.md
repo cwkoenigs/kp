@@ -1,17 +1,15 @@
 ---
 status: accepted
+kind: choice
+date: {{today}}
 ---
 
 # {{number}}. The command has the name of the project
 
-## Context
-
-People should not have to look up what to type.
-
 ## Decision
 
-Installing the project gives the command `{{name}}`.
+Installing the project gives the command `{{name}}`, and `uv run {{name}}` runs it from the project's own environment.
 
-## Consequences
+## Why
 
-`uv run {{name}}` runs it from the project's own environment.
+Nobody has to look up what to type.

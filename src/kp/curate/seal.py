@@ -8,7 +8,7 @@ import re
 from .. import NAME
 from .adr import S, short_hash
 
-FORMAT = 2                                                   # one more when an older program would misread the files. 1 had no seals
+FORMAT = 3                                                   # one more when an older program would misread the files. 1 had no seals, 2 no kinds
 ABOUT = f"written by {NAME}, do not edit"
 SEAL = r"<!-- seal (\d+) ([0-9a-f]{8}) -->"
 OUTSIDE = ("about", "saw", "said")                           # what a record says about itself

@@ -18,6 +18,7 @@ from .seal import FIELDS, newer, said, saw, stamped
 FOLDERS = ("docs/adr", "docs/adrs", "docs/decisions", "doc/adr")
 RECORDS = "docs/now"
 PAGE = "docs/now.md"
+HISTORY = "docs/history.md"
 TEXTS = (".md", ".markdown", ".mdx", ".txt", ".rst")
 BACKGROUND = r"\b(header|options?|alternatives?|considered|pros|references?|links?|more info\w*|title|context|problem|background|drivers?|history|notes?)\b"
 DECIDES = r"^\W*(?:the )?(?:decision|chosen|selected)\b(?!.*(?:driver|context|history|maker))|\boutcome\b"
@@ -80,6 +81,7 @@ def load(root: Path) -> Project:
     for adr in sorted(adrs, key=lambda a: a.order):
         adr.label = adr.name if used[adr.order[0]] > 1 else f"{adr.order[0]:03d}"
         project.adrs[adr.name] = adr
+        project.notes += [f"ADR-{adr.label}: {what}." for what in adr.odd]
         if adr.status == "unknown":
             project.notes.append(f"ADR-{adr.label} is not counted: its status \"{adr.says_status[:80]}\" was not understood.")
             project.unread[adr.file] = f"its status \"{adr.says_status[:80]}\" is not accepted, proposed, rejected or superseded"
