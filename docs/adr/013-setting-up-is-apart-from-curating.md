@@ -8,7 +8,7 @@ date: 2026-12-23
 
 ## Decision
 
-`src/kp/setup/` puts kp and its skills on a machine and keeps them up to date. `command.py` calls it in one place, before it hands over. Curate has no part in it, and `kp setup` is a command of its own.
+`src/kp/setup/` puts kp and its skills on a machine and keeps the skills up to date. kp itself is updated by pulling its repository. `command.py` calls it in one place, before it hands over. Curate has no part in it, and `kp setup` is a command of its own.
 
 ## Why
 

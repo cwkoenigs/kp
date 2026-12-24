@@ -8,7 +8,7 @@ date: 2026-12-23
 
 ## Decision
 
-`docs/history.md` has a line for every decision so far, with its date, its kind and what became of it. kp writes it without a model and protects it like `docs/now.md`, which has only what holds today. A decision without a date gets the day on which Git got its file, and the page keeps that day. A decision whose file was deleted keeps its line.
+`docs/history.md` has a line for every decision so far, with its date, its kind and what became of it. kp writes it without a model and protects it like `docs/now.md`, which has only what holds today. A decision without a date gets the day on which Git got its file, and the page keeps that day. A decision whose file was committed and later deleted keeps its line.
 
 ## Why
 

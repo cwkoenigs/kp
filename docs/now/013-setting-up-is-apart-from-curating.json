@@ -1,0 +1,11 @@
+{
+ "about": "written by kp, do not edit",
+ "key": "a88b14d5",
+ "line": "Setting up: `src/kp/setup/` installs kp and its skills and updates the skills, apart from curate, as its own command `kp setup`; kp updates by pulling its repository.",
+ "changes": [],
+ "after": null,
+ "answered": [],
+ "seen": "37b7d07d 586d29bb 6223d85f 69d1ddfe 7be90497 812289e6 a3808a6a b2f90e1f bcf433ec c7296594 cd7dc5c7 f412475f",
+ "saw": "169e9971",
+ "said": "78abeb4a"
+}

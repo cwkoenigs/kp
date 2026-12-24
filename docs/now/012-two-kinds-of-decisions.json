@@ -1,0 +1,11 @@
+{
+ "about": "written by kp, do not edit",
+ "key": "812289e6",
+ "line": "Decisions have two kinds, `kind: architecture` (undoing it means rethinking the project; full length) or `kind: choice` (decision plus one line of why), in front matter.",
+ "changes": [],
+ "after": null,
+ "answered": [],
+ "seen": "37b7d07d 586d29bb 6223d85f 69d1ddfe 7be90497 a3808a6a b2f90e1f bcf433ec c7296594 cd7dc5c7 f412475f",
+ "saw": "921b34eb",
+ "said": "e94bf904"
+}

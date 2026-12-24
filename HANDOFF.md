@@ -16,7 +16,8 @@ A decision is a file in `docs/adr/`: a short one for a choice, a longer one for 
 | A new agent finds kp from a plain request, builds, records a decision, changes one in part, and the next one follows it | `docs/trials/`, with the real Claude, one project |
 | The skills update themselves, and stay as they are when anything is wrong | `tests/test_skills.py`, with repositories in temporary folders |
 | Agents and people edit the files that kp makes, on several branches, with an older kp or none | the class `ByHand` in `tests/test_curate.py` |
-| The seven accepted decisions of kp itself | checked by the real Claude |
+| The 14 accepted decisions of kp itself, in two kinds | checked by the real Claude on 2026-12-23: 18 requests, $0.77. It found two texts here that were wrong, 011 and 013. They were corrected and checked again. Three marks are left, and each was read against the texts |
+| What the model is sent is what was sent when the program that kp came from was scored: 162 of 165 changes caught, 4 of 278 false alarms | the 443 requests of that score rebuilt on 2026-12-23, each the same to the byte, and its scorer run on kp with the recorded answers |
 | Curate writes the same as the program it came from | 565 saved decisions, no difference, on 2026-12-23. That comparison is not in this folder any more |
 | A refusal by Claude Code, Codex or Cortex Code is told in plain words, and nothing counts as checked | tests with stand-ins that use the programs' own words |
 | A new agent, with one plain request and no hints, finds the skill through `AGENTS.md`, writes what was decided, asks before it spends, and leaves the rest proposed. Without kp it writes the same and says that it is unchecked | one trial each on 2026-12-23, on a made-up project with a stand-in for the check |
@@ -24,10 +25,11 @@ A decision is a file in `docs/adr/`: a short one for a choice, a longer one for 
 ## What is not proven
 
 - Curate with the real Cortex Code or the real Codex. The one real `cortex exec` so far was refused: "--print mode is not available for subscription/trial accounts".
+- Long architecture decisions with options in them. The scored ones had 384 words at most and no options, and the longest here has about 350. The whole text is sent, which a test holds, but nobody has scored it.
+- The score with any other agent or model than Claude Code with Opus.
 - A work network, another Mac, an older macOS, Linux.
 - A real project with many decisions. The program this came from was scored on made-up projects.
 - A branch without the push check: then nothing is checked when you push it.
-
 - That a person or agent did not forge a seal on purpose. It is only visible in the diff.
 - `kp-changes` carried out by the real Codex or Cortex Code. Both list a skill with such a header, which was seen without asking a model.
 - The words under `## Status`, a file's header and HTML comments are not sent to the model, so curate cannot notice a change there.

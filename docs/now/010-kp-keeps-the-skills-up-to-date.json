@@ -1,0 +1,19 @@
+{
+ "about": "written by kp, do not edit",
+ "key": "cd7dc5c7",
+ "line": "kp keeps one copy of the skills per machine, from the `ds-skills` repository, linked for each agent and checked for updates at most every 15 minutes.",
+ "changes": [
+  {
+   "old": "002",
+   "was": "fd1413c8",
+   "rest": "For one project, the system does three things: it creates it, generates what goes in it, and curates it so it stays true. It has no wiki. Apart from the skills for agents, it has nothing that works across projects. Guidance from outside other than skills, for example a team's standards, can come later and needs a new decision first. Several projects are several runs, and nothing compares them.",
+   "line": "The system creates, generates and curates one project; it has no wiki and, apart from skills for agents, nothing that works across projects.",
+   "open": ""
+  }
+ ],
+ "after": null,
+ "answered": [],
+ "seen": "37b7d07d 586d29bb 6223d85f 69d1ddfe a3808a6a b2f90e1f bcf433ec f412475f fd1413c8",
+ "saw": "bb5e950f",
+ "said": "8071714b"
+}

@@ -1,0 +1,19 @@
+{
+ "about": "written by kp, do not edit",
+ "key": "586d29bb",
+ "line": "A made project has pointers for agents in `AGENTS.md`, `CLAUDE.md` and a Copilot file, and no skill; only `kp guidance --restore` changes them.",
+ "changes": [
+  {
+   "old": "008",
+   "was": "61fde3cf",
+   "rest": "Each file that kp makes, other than the pointers for agents, carries a seal. When somebody wrote in one of these sealed files, curate changes nothing, shows the lines and says where they belong; `--set-aside` moves them to `docs/set-aside.md` and goes on. A record counts only when its seal shows which words the model saw. A person may still correct an answer in a record, and the page then says so. When two branches have an answer about the same words, one of them is kept without a request. A file among the decisions that cannot be read is named, and nothing is called checked until it is mended. A seal is no lock: it shows an edit, but somebody can forge one on purpose, and only the diff shows that. Everybody who curates a project needs a kp that knows its seals: an older one stops, says how to update, and changes nothing, except the very first version, which had no seals and does not stop. A merge conflict in these files takes one command, and costs something only when two decisions never met. The class `ByHand` in `tests/test_curate.py` has one test for each way that was tried. The decision was accepted on Claude's recommendation and is open to change.",
+   "line": "Edits by hand in files that kp makes, other than the pointers for agents, are shown by a seal and kept; `--set-aside` moves them.",
+   "open": ""
+  }
+ ],
+ "after": null,
+ "answered": [],
+ "seen": "37b7d07d 61fde3cf 6223d85f 69d1ddfe b2f90e1f bcf433ec f412475f fd1413c8",
+ "saw": "88a22bb3",
+ "said": "fc407613"
+}

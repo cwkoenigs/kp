@@ -1,11 +1,11 @@
 {
  "about": "written by kp, do not edit",
- "key": "75ab0612",
- "line": "Only `src/core/model.py` starts a model; every other part gives it a text and gets a text back.",
+ "key": "6223d85f",
+ "line": "Only `src/kp/model.py` starts a model; every other part gives it a text and gets a text back.",
  "changes": [],
  "after": null,
  "answered": [],
- "seen": "84d96c40 a6918468",
- "saw": "0ab4161a",
- "said": "19324d25"
+ "seen": "6bc249a0 fd1413c8",
+ "saw": "a9195185",
+ "said": "dfee874f"
 }

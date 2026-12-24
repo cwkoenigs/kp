@@ -2,23 +2,24 @@
 
 One line for each decision that holds. The details and the reason are in the file with that number in docs/adr. Written by kp, do not edit: what is new goes in a file there.
 
-- 001 Every project says what is true now in its own files: the model answers about one decision at a time, code writes marks, records and `docs/now.md`.
-- 002 The system creates, generates and curates one project and nothing else: no wiki, and nothing that works across projects.
-- 003 Only `src/core/model.py` starts a model; every other part gives it a text and gets a text back.
-- 004 The program stays in one place; projects get only their type's files, decisions, `docs/now.md` and a pre-push hook that checks decisions, no program copy.
-- 005 A new project's first decisions count as checked: templates ship them accepted with "by": "template" records while a review fits that exact set; no model is asked.
-- 006 Repeating `core create` with the same name and type does only missing steps (environment, push check, first commit), never rewrites files, and refuses other folders.
-- 007 Nothing is sent to a model without a yes: `core curate` states what the requests take and asks; `--yes` answers beforehand; unattended without it, nothing is sent.
-- 010 kp keeps the skills up to date by itself: The skills are in a repository of their own, and each machine has one copy that kp fetches and links for Claude Code, Codex and Cortex Code.
+## Architecture
 
-## Only proposed, not agreed
+- 001 Every project says what is true now in its own files; beyond template decisions, the model notices changes, one decision at a time, and code keeps records. (in part; changed by ADR-005)
+- 002 The system creates, generates and curates one project; it has no wiki and, apart from skills for agents, nothing that works across projects. (in part; changed by ADR-010)
+- 004 The program is installed once on each machine; projects get their type's files, decisions, pages, agent pointers and a pre-push hook, but no copy of it.
+- 008 Edits by hand in files that kp makes, other than the pointers for agents, are shown by a seal and kept; `--set-aside` moves them. (in part; changed by ADR-009)
+- 009 A made project has pointers for agents in `AGENTS.md`, `CLAUDE.md` and a Copilot file, and no skill; only `kp guidance --restore` changes them.
+- 010 kp keeps one copy of the skills per machine, from the `ds-skills` repository, linked for each agent and checked for updates at most every 15 minutes.
 
-- 008 Edits by hand are shown and kept
-- 009 A project tells every agent the rules
-- 011 Where a fact about a file is kept
+## Choices
 
-## To look at
+- 003 Only `src/kp/model.py` starts a model; every other part gives it a text and gets a text back.
+- 005 A new project's first decisions count as checked through the template's records, without asking a model, only while a review of exactly that set fits.
+- 006 Repeating `kp create` for a project of the same name and type does only the missing steps, never restores or rewrites files, and refuses other folders.
+- 007 `kp curate` says what the model requests take and asks first; without a yes, given there or beforehand with `--yes`, nothing is sent.
+- 011 Where a fact about a file is kept: people's and agents' statements in front matter, kp's findings in files or blocks it writes, settings in `pyproject.toml`.
+- 012 Decisions have two kinds, `kind: architecture` (undoing it means rethinking the project; full length) or `kind: choice` (decision plus one line of why), in front matter.
+- 013 Setting up: `src/kp/setup/` installs kp and its skills and updates the skills, apart from curate, as its own command `kp setup`; kp updates by pulling its repository.
+- 014 History: `docs/history.md`, written by kp without a model, has a line for every decision so far, even deleted ones, with date, kind and outcome.
 
-- ADR-010 has to be checked: it is new or was reworded. Until then this page may be wrong about it.
-
-<!-- seal 2 057bf0ba -->
+<!-- seal 3 c811d0cf -->
