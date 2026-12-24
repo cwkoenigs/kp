@@ -152,7 +152,7 @@ class Rules(Base):
             self.assertLessEqual(set(re.findall(rf"\b{NAME} (?!rules)([a-z]+)", text)), {"skills"}, path)
 
     def test_a_change_to_what_a_project_carries_gets_a_new_number(self):
-        """After a change to a file in curate/rules that projects carry, raise REVISION and put the new pair here. Then a project says that its own are older, and an older kp does not undo them."""
+        """After a change to a file in generate/rules that projects carry, raise REVISION and put the new pair here. Then a project says that its own are older, and an older kp does not undo them."""
         self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (1, "7838e2f65e7c"))
 
     def test_an_edit_is_shown_and_restored_only_when_asked(self):
