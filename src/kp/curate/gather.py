@@ -12,6 +12,7 @@ from pathlib import Path
 from .. import NAME
 from .adr import CONFLICT, I, M, S, Adr, half_marked, merged, order_of, read_adr, short_hash, without_block
 from .past import sides
+from ..version import update
 from .seal import FIELDS, newer, said, saw, stamped
 
 FOLDERS = ("docs/adr", "docs/adrs", "docs/decisions", "doc/adr")
@@ -60,7 +61,7 @@ def load(root: Path) -> Project:
         raise ValueError(f"no folder with decisions in {root}: looked for {', '.join(FOLDERS)}")
     project, adrs = Project(root, folder), []
     if (root / PAGE).is_file() and newer((root / PAGE).read_text(encoding="utf-8", errors="replace")):
-        raise ValueError(f"this project was last curated with a newer {NAME} than yours, so nothing was changed. Update yours: run git pull in the folder where {NAME} is kept")
+        raise ValueError(f"this project was last curated with a newer {NAME} than yours, so nothing was changed. To update yours, {update()}. Then run this again")
     for file in sorted(folder.glob("*.md")):
         if no_decision(file):
             continue
@@ -96,6 +97,11 @@ def load(root: Path) -> Project:
             project.records[heir] = record
             taken.add(heir)
     return project
+
+
+def next_number(project: Project) -> int:
+    """The next free number for a decision."""
+    return max((a.order[0] for a in project.adrs.values() if a.order[0] < 10000), default=0) + 1
 
 
 def no_decision(file: Path) -> bool:

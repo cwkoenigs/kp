@@ -1,8 +1,8 @@
+---
+status: proposed
+---
+
 # 8. Edits by hand are shown and kept
-
-## Status
-
-proposed
 
 ## Context
 

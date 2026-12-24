@@ -2,8 +2,6 @@
 
     create PROJECT --type T       make the folder PROJECT. Without --type it asks for one
     --dry-run                     list the files. Writes nothing
-    --guidance                    for a project that is there already: add the files for agents that it lacks, such as the skill.
-                                  One that is there is left alone, and what a new project would have in it is shown
     --python 3.12                 the version of Python that the project runs on
     --no-install                  do not run uv sync
     --no-git                      no repository, no first commit and no check before a push
@@ -16,7 +14,6 @@ Exit 0 when it worked, 1 when the project cannot be made like this, 2 when a ste
 from __future__ import annotations
 
 import argparse
-import difflib
 import importlib.util
 import keyword
 import os
@@ -30,10 +27,10 @@ import tempfile
 from pathlib import Path
 
 from .. import NAME
-from ..generate.render import Link, kinds, render
+from ..generate.rules import put
+from ..generate.render import kinds, render
 
 HOOKS = ".githooks"
-GUIDANCE = ("AGENTS.md", "CLAUDE.md", ".claude/", ".agents/", ".github/", HOOKS)
 ENVIRONMENT = "the environment"
 AS_LOCKED = ("--frozen", "--inexact")                       # leave uv.lock as it is, and packages that a person added
 ELSEWHERE = {"VIRTUAL_ENV", "PYTHONHOME", "PYTHONPATH", *(f"GIT_{k}" for k in ("DIR", "WORK_TREE", "INDEX_FILE", "OBJECT_DIRECTORY", "ALTERNATE_OBJECT_DIRECTORIES", "COMMON_DIR",
@@ -50,7 +47,6 @@ def main() -> int:
     parser.add_argument("project", type=Path)
     parser.add_argument("--type", dest="kind", metavar="T", help=", ".join(kinds()))
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--guidance", action="store_true")
     parser.add_argument("--python", metavar="VERSION")
     parser.add_argument("--no-install", action="store_true")
     parser.add_argument("--no-git", action="store_true")
@@ -74,8 +70,6 @@ def create(how: argparse.Namespace) -> int:
         raise ValueError(f"{python} is no version of Python such as 3.12")
     if how.kind is not None and how.kind not in kinds():
         raise ValueError(f"there is no type {how.kind!r}. Choose from {', '.join(kinds())}")
-    if how.guidance:
-        return guided(dest, name, how)
     if dest.exists() or dest.is_symlink():
         return again(dest, name, how)
     kind = how.kind or chosen()
@@ -93,27 +87,6 @@ def create(how: argparse.Namespace) -> int:
     if unread:
         print(f"{unread} first decisions are not checked: their template changed after it was reviewed. Run {NAME} curate in the project before a push.")
     return finish(dest, [*([] if how.no_install else [environment]), *([] if how.no_git else [repository])])
-
-
-def guided(dest: Path, name: str, how: argparse.Namespace) -> int:
-    """Give an older project the files for agents of a new one. Whatever is there stays: what differs is shown, for a person or an agent to take over."""
-    was = made(dest)
-    if was.get("name") != name:
-        raise ValueError(f"{dest} is no project of that name that {NAME} made. Nothing was changed")
-    for path, text in render(name, was["type"], was.get("python") or "3.12").items():
-        file = dest / path
-        if not path.startswith(GUIDANCE):
-            continue
-        if not file.exists() and not file.is_symlink():
-            if not how.dry_run:
-                put(file, text)
-            print(f"{'Would add' if how.dry_run else 'Added'} {path}")
-        elif not isinstance(text, Link) and (not file.is_file() or file.read_text(encoding="utf-8", errors="replace") != text):
-            is_now = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
-            print(f"Left alone: {path}. A new project would differ from it like this:")
-            print("\n".join(f"    {line}" for line in difflib.unified_diff(is_now.splitlines(), text.splitlines(), "yours", "new", lineterm="", n=0)))
-    print("Nothing that was there is changed. Take over from the lines with + what you want.")
-    return 0
 
 
 def finish(dest: Path, steps: list) -> int:
@@ -158,16 +131,6 @@ def chosen() -> str:
     if not said.isdigit() or not 0 < int(said) <= len(names):
         raise ValueError("No type was chosen. Nothing was written")
     return names[int(said) - 1]
-
-
-def put(file: Path, text: str) -> None:
-    """Write one file of a project, or the link that it is."""
-    file.parent.mkdir(parents=True, exist_ok=True)
-    if isinstance(text, Link):
-        file.symlink_to(text)
-        return
-    file.write_text(text, encoding="utf-8")
-    file.chmod(0o755 if text.startswith("#!") else 0o644)
 
 
 def place(dest: Path, files: dict[str, str]) -> None:

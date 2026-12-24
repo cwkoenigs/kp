@@ -7,7 +7,6 @@
     curate --pushed               the same check for every commit of a push, read from the lines that Git gives a pre-push hook
     curate [PROJECT] --rebuild    mark and list again from what is known, such as after a merge. Asks nothing
     curate [PROJECT] --only docs/adr/008-pay-later.md     ask about this decision alone
-    curate [PROJECT] --changed    say what changed in the project since the last curate that was committed. Asks and changes nothing
     curate [PROJECT] --set-aside  when somebody wrote in a file that is made here: move those lines to docs/set-aside.md and go on
     --json                        print the result as one line of JSON
 
@@ -35,8 +34,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from .. import model
-from . import changed
+from .. import NAME, model
 from .byhand import ASIDE, by_hand, set_aside, should
 from .byhand import told as told_by_hand
 from .gather import PAGE, RECORDS, Project, load, same, tidy, view, write
@@ -163,7 +161,6 @@ def main() -> int:
     way.add_argument("--pushed", action="store_true")
     way.add_argument("--rebuild", action="store_true")
     way.add_argument("--only", metavar="ADR")
-    way.add_argument("--changed", action="store_true")
     parser.add_argument("--set-aside", action="store_true")
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--json", action="store_true")
@@ -174,12 +171,8 @@ def main() -> int:
         root = how.project.resolve()
         if not root.is_dir():
             raise ValueError(f"no such folder: {root}")
-        if how.set_aside and (how.check or how.dry_run or how.changed):
+        if how.set_aside and (how.check or how.dry_run):
             raise ValueError("--set-aside writes, so it does not go with an option that changes nothing")
-        if how.changed:
-            got = changed.since(root)
-            print(json.dumps(got, ensure_ascii=False) if how.json else changed.in_words(got))
-            return 0
         return look(root, how) if how.check or how.dry_run else curate(root, how)
     except (ValueError, OSError) as bad:
         print(bad, file=sys.stderr)
@@ -201,6 +194,8 @@ def pushed() -> int:
         if said:
             wrong = max(wrong, 1)
             print("\n".join([f"{' and '.join(refs)} at {commit[:8]}:", *(f"  {line}" for line in said)]), file=sys.stderr)
+    if wrong:                                                # 1: something is unchecked. 2: it could not tell. Neither goes out
+        print(f"Not pushed. On that branch, run: {NAME} curate, then commit what it wrote. To push without the check: git push --no-verify", file=sys.stderr)
     return wrong
 
 

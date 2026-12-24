@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. The command line uses argparse
-
-## Status
-
-accepted
 
 ## Context
 

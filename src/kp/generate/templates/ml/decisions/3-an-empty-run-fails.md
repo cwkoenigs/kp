@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. An empty run fails
-
-## Status
-
-accepted
 
 ## Context
 

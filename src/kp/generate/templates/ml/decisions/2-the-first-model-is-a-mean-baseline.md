@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. The first model is a mean baseline
-
-## Status
-
-accepted
 
 ## Context
 

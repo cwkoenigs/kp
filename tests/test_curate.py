@@ -17,6 +17,7 @@ ROOT = Path(os.environ.get("UNDER_TEST", HERE.parent))
 RUN = ROOT / "curate"
 sys.path.insert(0, str(ROOT / "src"))
 sys.dont_write_bytecode = True
+os.environ["KP_SKILLS_FROM"] = ""                                    # no test asks a real repository
 from kp import NAME, model  # noqa: E402
 from kp.curate import adr, command, gather, notice  # noqa: E402
 
@@ -481,7 +482,7 @@ class Command(Base):
         self.assertEqual(done.returncode, 2); self.assertIn("but 1 still to check", done.stdout); self.assertEqual(self.calls(), 2); self.assertNotIn("No older decision", done.stdout)
 
     def test_only_one_file_starts_a_model(self):
-        starts = [str(f.relative_to(ROOT)) for f in (ROOT / "src").rglob("*.py") if any(a in f.read_text() for a in ('"claude"', '"codex"', '"cortex"')) and "Popen" in f.read_text()]
+        starts = [str(f.relative_to(ROOT)) for f in (ROOT / "src").rglob("*.py") if any(a in f.read_text() for a in ('"claude"', '"codex"', '"cortex"')) and "Popen" in f.read_text().replace('Popen(["git"', "")]
         self.assertEqual(starts, [f"src/{NAME}/model.py"])
         self.assertEqual([f.name for f in (ROOT / "src").rglob("*.py") if "model.ask(" in f.read_text()], ["notice.py"])
 
@@ -632,16 +633,28 @@ class ByHand(Base):
     def test_a_project_of_a_newer_version(self):
         text = self.page(); (self.at / "docs/now.md").write_text(text.replace("<!-- seal 2", "<!-- seal 3")); was = self.all_files()
         for how in ("--check", "--yes"):
-            done = self.plain(how); self.assertEqual((done.returncode, self.all_files()), (2, was)); self.assertIn("newer kp than yours", done.stderr); self.assertIn("git pull", done.stderr)
+            done = self.plain(how); self.assertEqual((done.returncode, self.all_files()), (2, was)); self.assertIn("newer kp than yours", done.stderr); self.assertIn("pull. Then", done.stderr)
+
+    # the status in the header
+
+    def test_a_status_in_the_header(self):
+        """Moving it there asks nothing, both styles are read, and two that disagree stop everything."""
+        self.add(4, "Cake."); self.go(4); file = self.file(4); old = file.read_text(); new = "---\nstatus: accepted\n---\n\n" + old.replace("## Status\n\naccepted\n\n", ""); self.assertNotEqual(old, new)
+        calls = self.calls(); file.write_text(new); self.assertEqual(self.plain().returncode, 0); self.assertEqual(self.plain("--check").returncode, 0); self.assertEqual(self.calls(), calls)
+        file.write_text(new.replace("status: accepted", "status: proposed")); self.plain(); self.assertEqual(gather.load(self.at).adrs[file.stem].status, "proposed")
+        file.write_text("---\nstatus: accepted\n---\n\n" + old.replace("## Status\n\naccepted", "## Status\n\nproposed")); was = self.all_files()
+        done = self.plain(); self.assertEqual(done.returncode, 2); self.assertIn("two states", done.stderr); self.assertIn("proposed", done.stderr); self.assertEqual(self.all_files(), was)
 
     # what changed since
 
     def test_what_changed_since_the_last_curate(self):
-        done = self.plain("--changed"); self.assertEqual(done.returncode, 2); self.assertIn("no Git repository", done.stderr)
-        self.git("init", "-qb", "main"); done = self.plain("--changed"); self.assertEqual(done.returncode, 2); self.commit("base"); self.assertEqual(json.loads(self.plain("--changed").stdout)["files"], [])
+        main = lambda *words, ok=0: (lambda done: (self.assertEqual(done.returncode, ok, done.stderr), done.stdout)[1])(subprocess.run([sys.executable, ROOT / "main", "changes", self.at, *words], capture_output=True, text=True))
+        main(ok=2)
+        self.git("init", "-qb", "main"); main("--json", ok=2); self.commit("base"); self.assertIn("Nothing changed since", main()); self.assertIn("has the number 004", main())
         (self.at / "a.py").write_text("1"); self.commit("add a"); (self.at / "a.py").write_text("2"); (self.at / "b c.py").write_text("3"); was, calls = self.all_files(), self.calls()
-        got = json.loads(self.plain("--changed").stdout); self.assertEqual((got["files"], got["new"], len(got["commits"])), (["A a.py"], ["b c.py"], 1)); self.assertEqual((self.all_files(), self.calls()), (was, calls))
-        self.add(4, "Cake."); self.go(4); self.commit("decide"); self.assertEqual(json.loads(self.plain("--changed").stdout)["files"], [])
+        got = json.loads(main("--json")); self.assertEqual((got["files"], got["new"], len(got["commits"]), got["next"]), (["A a.py"], ["b c.py"], 1, 4)); self.assertEqual((self.all_files(), self.calls()), (was, calls))
+        self.add(4, "Cake."); self.go(4); self.commit("decide"); self.assertEqual(json.loads(main("--json"))["files"], [])
+        (self.at / "docs/now.md").write_text(self.page().replace("<!-- seal 2", "<!-- seal 3")); main(ok=2)
 
 
 class Cost(Base):

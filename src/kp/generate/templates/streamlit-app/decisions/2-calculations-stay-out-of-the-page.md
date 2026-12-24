@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. Calculations stay out of the page
-
-## Status
-
-accepted
 
 ## Context
 

@@ -1,6 +1,6 @@
-"""Put the command and its skills on this machine, as links to this folder. Run it again whenever you like.
+"""Put the command and its skills on this machine. The command is a link to this folder. Run it again whenever you like.
 
-    ./install                 one link in ~/.local/bin, and the skills for each agent that is here: Claude Code, Codex, Cortex Code
+    ./install                 one link in ~/.local/bin, the first copy of the skills, and a link to them for Claude Code, Codex and Cortex Code
     ./install --uninstall     take them away. Projects and this folder stay
 
 It never replaces a file or link that is not its own, and it edits no shell files.
@@ -14,11 +14,11 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import NAME
+from .. import NAME
+from . import skills
 
-TARGET = Path(__file__).resolve().parents[2] / "main"
-SKILLS = TARGET.parent / "skills"
-AGENTS = {"claude": ".claude", "codex": ".codex", "cortex": ".snowflake/cortex"}       # each with its folder in the home folder
+TARGET = Path(__file__).resolve().parents[3] / "main"
+SKILLS = TARGET.parent / "skills"                            # only the one that tests this program
 
 
 def main() -> int:
@@ -28,7 +28,7 @@ def main() -> int:
     link = Path.home() / ".local/bin" / NAME
     try:
         if parser.parse_args().uninstall:
-            return max(uninstall(link), remove_skills())
+            return uninstall(link) or remove_skills()
         return install(link) or add_skills()
     except OSError as bad:
         print(f"{link} was not changed: {bad}", file=sys.stderr)
@@ -67,38 +67,21 @@ def install(link: Path) -> int:
     return 0
 
 
-def skill_links(agents: list) -> list:
-    """(link, skill) for every skill and each of these agents."""
-    return [(Path.home() / AGENTS[agent] / "skills" / skill.name, skill) for agent in agents for skill in sorted(p.parent for p in SKILLS.glob("*/SKILL.md"))]
-
-
 def add_skills() -> int:
-    """Let the agents that are here find the skills."""
-    here = [agent for agent, folder in AGENTS.items() if shutil.which(agent) or (Path.home() / folder).is_dir()]
-    if "claude" in here and "cortex" in here:                # Cortex Code reads the skills of Claude Code too
-        here.remove("cortex")
-    taken = 0
-    for link, skill in skill_links(here):
-        if link.is_symlink() and link.resolve() == skill:
-            continue
-        if link.is_symlink() or link.exists():
-            print(f"The skill {skill.name} was not added: {link} is there already and is not from this folder. Delete it yourself and run this again", file=sys.stderr)
-            taken = 1
-            continue
-        link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(skill)
-        print(f"Skill added: {link}")
-    if not here:
-        print("No agent was found, so no skill was added. After you install Claude Code, Codex or Cortex Code, run this again.")
-    return taken
+    """Let the agents that are here find the skills. Without an answer from their repository, the next command tries again."""
+    taken = skills.add(sorted(p.parent for p in SKILLS.glob("*/SKILL.md")), SKILLS)
+    if not skills.source()[0]:
+        print(f"The skills of {NAME} have no address yet, so none were fetched.")
+    skills.update(now=True, first=True)
+    if not skills.agents():
+        print("No agent was found, so no skill was linked. After you install Claude Code, Codex or Cortex Code, run this again.")
+    return max(taken, skills.link())
 
 
 def remove_skills() -> int:
-    """Remove the links that are ours, for every agent."""
-    for link, skill in skill_links(list(AGENTS)):
-        if link.is_symlink() and link.resolve() == skill:
-            link.unlink()
-            print(f"Removed {link}.")
+    """Remove the links that are ours, and the copy."""
+    skills.unlink(SKILLS)
+    skills.remove()
     return 0
 
 

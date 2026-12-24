@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .. import NAME
 from .adr import blocks
-from .gather import PAGE, RECORDS, Project, as_record, load, view, write, written_in
+from .gather import PAGE, RECORDS, Project, as_record, load, next_number, view, write, written_in
 from .list import page
 from .mark import marked
 from .notice import to_check
@@ -113,8 +113,7 @@ def by_hand(project: Project) -> dict[Path, list[str]]:
 
 def told(project: Project, found: dict[Path, list[str]]) -> str:
     """What would be lost, where it belongs, and how to go on."""
-    number = max((a.order[0] for a in project.adrs.values() if a.order[0] < 10000), default=0) + 1
-    folder = project.folder.relative_to(project.root)
+    number, folder = next_number(project), project.folder.relative_to(project.root)
     return "\n".join([
         f"Nothing was changed. Somebody wrote by hand in a file that {NAME} makes, and this would be lost:",
         *(line for file, lines in found.items() for line in (f"  {file.relative_to(project.root)}", *(f"    {one}" for one in lines))),

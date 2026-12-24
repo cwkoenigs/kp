@@ -45,7 +45,7 @@ Where GitHub cannot be reached, clone the single-file copy instead: `git clone k
 ~/dev/kp/install
 ```
 
-This puts the command `kp` in `~/.local/bin` and its skills where your agents look for them. It replaces nothing that it did not put there. `install --uninstall` takes them away. If it says that `~/.local/bin` is not on your PATH, add it and open a new terminal:
+This puts the command `kp` in `~/.local/bin`, fetches its skills from their own repository, and links them for Claude Code, Codex and Cortex Code. It replaces nothing that it did not put there. `install --uninstall` takes them away. If it says that `~/.local/bin` is not on your PATH, add it and open a new terminal:
 
 ```bash
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
@@ -88,11 +88,11 @@ When something is settled, or an earlier decision changes, write it as a new fil
 
 ```bash
 cat > ~/dev/my-tool/docs/adr/008-tests-use-unittest.md <<'END'
+---
+status: accepted
+---
+
 # 8. Tests use unittest
-
-## Status
-
-accepted
 
 ## Decision
 
@@ -120,7 +120,11 @@ kp curate --dry-run                 how many requests, and about what they cost.
 kp curate --yes                     without asking first, for an agent or a schedule
 kp curate --check                   what is unchecked or out of date. Exit 1 when there is something. Asks nothing
 kp curate --rebuild                 make the marks and docs/now.md again. Asks nothing
-kp curate --changed                 what changed in the project since the last curate that was committed. Asks nothing
+kp changes                          what changed in the project since the last curate that was committed. Asks nothing
+kp skills                           what an agent can do in this project, and which version of the skills is here
+kp skills --now                     look for newer skills now
+kp guidance                         how the rules for agents in this project differ from what this kp writes
+kp setup                            the same as install: mend the links, fetch the skills
 kp curate --set-aside               move what somebody wrote in docs/now.md to docs/set-aside.md, and go on
 ```
 
@@ -137,21 +141,35 @@ They will, and some have no kp. Decisions in `docs/adr/` are theirs to write. Th
 
 Each file that kp makes ends with a seal, so an edit is seen. It is no lock: somebody who makes a seal on purpose can pass off a decision as checked. Words under `## Status`, in the header of a file or in an HTML comment are not sent to the model, so nothing that matters belongs there.
 
-In a project, ask your agent for `kp-changes`: it looks at what changed, writes down choices that nobody recorded, has them checked after your yes, and says what is true now.
+A decision says its status at the top, between two lines of `---`. The older style, a section `## Status`, is read too. When a file has both and they disagree, kp stops and says so.
+
+## The skills
+
+They are in a repository of their own, `ds-skills`, and a project only points to them. Its `AGENTS.md` tells every agent to run `kp skills` first, which lists the skills for that type of project. In a project, ask your agent for `kp-changes`: it looks at what changed, writes down choices that nobody recorded, has them checked after your yes, and says what is true now.
+
+**They update themselves.** A command first asks that repository for its latest commit, at most every 15 minutes and for at most 2 seconds. When there is a newer one it switches to it and says from what to what. Without a network, or when the newer one is broken or needs a newer kp, it keeps what is there, says so in one line and goes on. `kp curate --check` and the check before a push never use the network. A copy that you edited is kept aside, in `~/.local/share/kp/skills/kept`.
+
+**Whoever can push to that repository changes what your agents do.** When others work on it, let changes in only after a review, and forbid force pushes.
+
+To update kp itself: `git -C ~/dev/kp pull`.
 
 ## A project that an earlier kp made
 
-Update kp for everybody at the same time: the first version does not know seals, and the two would undo each other's `docs/now.md`. Then once, in the project:
+Update kp on each of your Macs first: the first version does not know seals, and the two would undo each other's `docs/now.md`. Then once, in the project:
 
 ```bash
-kp create . --guidance
+kp guidance
+```
+
+```bash
+kp guidance --restore
 ```
 
 ```bash
 kp curate
 ```
 
-The first adds the skill and the other files for agents that are missing. It leaves yours alone, and shows what a new `AGENTS.md` and push check would say, so you or your agent can take that over. The second adds the seals and asks no model for what was checked before. Commit both.
+The first shows which rules for agents are missing or differ. The second writes them. In `AGENTS.md` it changes only its own marked part, so take out older lines there that say the same. In the check before a push it replaces the whole file. The third adds the seals and asks no model for what was checked before. Commit it all.
 
 ## Where it runs, and what it needs from the network
 

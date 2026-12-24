@@ -3,9 +3,11 @@
     python3 tests/test_create.py          everything
     python3 tests/test_create.py Real     only the tests that install and run each type
 """
+import hashlib
 import json
 import os
 import pty
+import re
 import shlex
 import shutil
 import subprocess
@@ -17,10 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.dont_write_bytecode = True
-from kp import NAME  # noqa: E402
+os.environ["KP_SKILLS_FROM"] = ""                                    # no test asks a real repository
+from kp import NAME, VERSION  # noqa: E402
 from kp.curate import gather, notice  # noqa: E402
 from kp.create import command  # noqa: E402
-from kp.generate import render  # noqa: E402
+from kp.generate import render, rules  # noqa: E402
 
 KINDS = list(render.kinds())
 DECISION = "# 9. {title}\n\n## Status\n\n{status}\n\n## Decision\n\n{words}\n"
@@ -82,27 +85,7 @@ class Files(Base):
                 project = gather.load(at); self.assertEqual(project.notes, [])
                 self.assertGreaterEqual(len(project.adrs), 5); self.assertEqual({a.status for a in project.adrs.values()}, {"accepted"})
                 page = (at / "docs/now.md").read_text(); self.assertNotIn("To look at", page); self.assertEqual(page.count("\n- "), len(project.adrs))
-                self.assertIn("Read `docs/now.md` first", (at / "AGENTS.md").read_text())
-
-    def test_every_agent_finds_the_rules_and_the_skill(self):
-        """Claude Code, Cortex Code and Copilot read .claude/skills, Codex reads .agents/skills. One text, also after a clone."""
-        self.create("g", "base", "--no-install"); self.run_it("git", "clone", "-q", self.top / "g", "g2"); at = self.top / "g2"; skill = f"skills/{NAME}-changes/SKILL.md"
-        self.assertTrue((at / f".agents/skills/{NAME}-changes").is_symlink()); self.assertEqual((at / ".agents" / skill).read_text(), (at / ".claude" / skill).read_text())
-        self.assertTrue((at / ".claude" / skill).read_text().startswith(f"---\nname: {NAME}-changes\ndescription: \"")); self.assertIn(f"`{NAME}-changes`", (at / "AGENTS.md").read_text())
-        self.assertEqual((at / "CLAUDE.md").read_text(), "@AGENTS.md\n"); self.assertIn("`AGENTS.md`", (at / ".github/copilot-instructions.md").read_text())
-        for part in ("curate --changed", "curate --dry-run", "curate --yes", "curate"):
-            self.assertIn(f"{NAME} {part}", (at / ".claude" / skill).read_text())
-        for words in ("--changed", "--dry-run", "--check"):
-            self.curate(at, words)
-
-    def test_an_older_project_gets_them_and_keeps_its_own(self):
-        self.create("h", "base", "--no-install"); at = self.top / "h"; whole = self.files(at)
-        self.assertNotIn("Added", self.create("h", None, "--guidance").stdout); self.assertEqual(self.files(at), whole)
-        shutil.rmtree(at / ".agents"); shutil.rmtree(at / ".claude"); shutil.rmtree(at / ".github"); (at / "AGENTS.md").write_text("- My own rule.\n"); (at / "README.md").unlink(); was = self.files(at)
-        self.assertIn("Would add .claude/", self.create("h", None, "--guidance", "--dry-run").stdout); self.assertEqual(self.files(at), was)
-        said = self.create("h", None, "--guidance").stdout; self.assertIn("Left alone: AGENTS.md", said); self.assertIn("    -- My own rule.", said); self.assertIn("    +# Agent guidance for h", said)
-        now = self.files(at); self.assertEqual({p: now[p] for p in was}, was); self.assertEqual(set(whole) - set(now), {"README.md"}); self.assertTrue((at / f".agents/skills/{NAME}-changes").is_symlink())
-        (self.top / "own").mkdir(); done = self.create("own", None, "--guidance", ok=False); self.assertEqual((done.returncode, list((self.top / "own").iterdir())), (1, []))
+                self.assertIn("Read `docs/now.md`", (at / "AGENTS.md").read_text())
 
     def test_each_type_has_the_decisions_of_its_own_layers(self):
         plain = {p for p in render.render("x", "base", "3.12") if p.startswith("docs/adr/")}
@@ -143,6 +126,58 @@ class Files(Base):
         with self.assertRaises(OSError):
             command.place(self.top / "f", {"a": "x", "a/b": "y"})
         self.assertEqual(sorted(p.name for p in self.top.iterdir()), ["bin", "gitconfig", "home"])
+
+
+class Rules(Base):
+    """A project carries pointers, and the steps are in a skill elsewhere. So what is in many projects cannot go out of date without a word."""
+
+    def setUp(self):
+        super().setUp(); self.create("r", "base", "--no-install"); self.at = self.top / "r"
+
+    def kp(self, *words, code=0):
+        done = self.run_it(sys.executable, ROOT / "main", *words, cwd=self.at, ok=False); self.assertEqual(done.returncode, code, done.stdout + done.stderr); return done.stdout + done.stderr
+
+    def test_a_project_has_pointers_and_no_skill(self):
+        """Codex and Cortex Code read AGENTS.md, Claude Code comes there from CLAUDE.md, Copilot from its own file."""
+        self.assertEqual([p for p in self.files(self.at) if "SKILL" in p or p.startswith((".claude", ".agents"))], []); self.assertEqual((self.at / "CLAUDE.md").read_text(), "@AGENTS.md\n")
+        self.assertIn("`AGENTS.md`", (self.at / ".github/copilot-instructions.md").read_text()); self.assertIn(f"`{NAME} skills`", (self.at / "AGENTS.md").read_text()); self.assertNotIn(f"{NAME}-changes", "".join(self.files(self.at).values()) if isinstance(next(iter(self.files(self.at).values())), str) else "")
+
+    def test_the_version_says_how_to_update(self):
+        self.assertIn(f"{NAME} {VERSION}. ", self.kp("version")); self.assertIn("pull", self.kp("version"))
+
+    def test_what_a_project_carries_has_no_detail_that_can_go_out_of_date(self):
+        carried = {**{p: t for p, t in rules.files().items() if p != ".githooks/pre-push"}, "AGENTS.md": rules.section()}
+        for path, text in carried.items():
+            self.assertLess(len(text.splitlines()), 22, path); self.assertNotIn("://", text); self.assertNotRegex(text, r" --\w|\$\d|\bcents?\b", path)
+            self.assertLessEqual(set(re.findall(rf"\b{NAME} (?!rules)([a-z]+)", text)), {"skills"}, path)
+
+    def test_a_change_to_what_a_project_carries_gets_a_new_number(self):
+        """After a change to a file in curate/rules that projects carry, raise REVISION and put the new pair here. Then a project says that its own are older, and an older kp does not undo them."""
+        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (1, "7838e2f65e7c"))
+
+    def test_an_edit_is_shown_and_restored_only_when_asked(self):
+        self.assertIn("are as this program writes them", self.kp("guidance")); agents = self.at / "AGENTS.md"; stub = self.at / ".github/copilot-instructions.md"
+        agents.write_text(agents.read_text().replace("A decision is a new file", "Do as you like") + "- My own rule.\n"); stub.write_text(stub.read_text() + "And more.\n"); was = self.files(self.at)
+        for words, code in ((("curate", "--check"), 0), (("curate",), 0), (("changes",), 0)):                       # said in one line, and no reason to stop
+            said = self.kp(*words, code=code); self.assertEqual(said.count(f"The rules for agents differ from what this {NAME} writes"), 1); self.assertIn("AGENTS.md", said)
+        said = self.kp("guidance", code=1); self.assertIn("-And more.", said); self.assertIn("Do as you like", said); self.assertNotIn("My own rule", said); self.assertEqual(self.files(self.at), was)
+        self.kp("guidance", "--restore"); self.kp("guidance"); self.assertIn("- My own rule.", agents.read_text()); self.assertNotIn("Do as you like", agents.read_text()); self.assertNotIn("And more", stub.read_text())
+
+    def test_a_push_goes_out_all_the_same(self):
+        (self.bin / NAME).symlink_to(ROOT / "main"); self.run_it("git", "init", "-q", "--bare", "far"); (self.at / "AGENTS.md").write_text("mine\n"); self.run_it("git", "add", "-A", cwd=self.at); self.run_it("git", "commit", "-qm", "x", cwd=self.at)
+        self.run_it("git", "push", "-q", self.top / "far", "HEAD:main", cwd=self.at)
+
+    def test_an_older_project_gets_them_and_keeps_its_own(self):
+        shutil.rmtree(self.at / ".github")
+        (self.at / "AGENTS.md").write_text("- My own rule.\n"); (self.at / "README.md").unlink(); was = self.files(self.at)
+        self.assertIn("missing", self.kp("guidance", code=1)); self.assertEqual(self.files(self.at), was); self.assertIn("everything else was left as it is", self.kp("guidance", "--restore"))
+        now = self.files(self.at); self.assertTrue((self.at / "AGENTS.md").read_text().startswith("- My own rule.\n")); self.assertNotIn("README.md", now); self.assertEqual({p for p in was if now[p] != was[p]}, {"AGENTS.md"}); self.kp("guidance")
+        (self.top / "own").mkdir(); self.kp("guidance", self.top / "own", "--restore", code=2); self.assertEqual(list((self.top / "own").iterdir()), [])
+
+    def test_an_older_kp_does_not_undo_newer_rules(self):
+        for path in (".github/copilot-instructions.md", "AGENTS.md"):
+            file = self.at / path; file.write_text(file.read_text().replace(f"{NAME} rules {rules.REVISION}", f"{NAME} rules {rules.REVISION + 1}").replace("Read", "See"))
+        was = self.files(self.at); self.assertIn(f"from a newer {NAME} than yours", self.kp("curate", "--check")); self.assertIn("pull", self.kp("guidance", "--restore", code=2)); self.assertEqual(self.files(self.at), was)
 
 
 class Again(Base):
@@ -240,7 +275,7 @@ class Repository(Base):
         self.model(); self.create("k", "base", "--no-install"); at = self.top / "k"; self.run_it("git", "init", "-q", "--bare", self.top / "far.git"); self.git(at, "remote", "add", "origin", self.top / "far.git")
         self.env.update(HOME=str(self.top / "home"), PATH=f"{self.bin}:/usr/bin:/bin")
         done = self.git(at, "push", "-q", "origin", "main", ok=False); self.assertNotEqual(done.returncode, 0); self.assertIn(f'"{NAME}" is not installed', done.stderr)
-        self.assertIn(f'"{render.home(ROOT)}/install"', done.stderr); self.run_it(ROOT / "install")               # what it says, in a home folder of its own
+        self.assertIn("ask whoever made this project", done.stderr.lower()); self.run_it(ROOT / "install")               # what it says, in a home folder of its own
         self.git(at, "push", "-q", "origin", "main")
         self.decide(at, "Tea."); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x"); done = self.git(at, "push", "-q", "origin", "main", ok=False)
         self.assertNotEqual(done.returncode, 0); self.assertIn("009-new.md", done.stdout + done.stderr); self.assertIn(f"run: {NAME} curate", done.stderr); self.assertEqual(self.calls(), 0)
@@ -390,21 +425,25 @@ class Install(Base):
         self.assertEqual((self.home / ".zshrc").read_text(), "# mine\n"); self.assertEqual(sorted(p.name for p in self.home.iterdir()), [".local", ".zshrc"])
 
     def test_the_skills_go_to_the_agents_that_are_here(self):
-        names = sorted(p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md")); self.assertEqual(len(names), 2)
+        names = sorted(p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md")); self.assertEqual(len(names), 1)
         def links(): return sorted(str(p.relative_to(self.home)) for p in self.home.rglob("skills/*"))
         self.assertIn("No agent was found", self.run_it(ROOT / "install").stdout); self.assertEqual(links(), [])
         (self.home / ".snowflake/cortex").mkdir(parents=True); self.run_it(ROOT / "install"); self.assertEqual(links(), [f".snowflake/cortex/skills/{n}" for n in names])
         self.run_it(ROOT / "install", "--uninstall"); self.assertEqual(links(), [])
         (self.home / ".claude/skills/mine").mkdir(parents=True); (self.home / ".codex").mkdir()                   # Cortex Code reads Claude Code's
         self.run_it(ROOT / "install"); self.assertEqual(links(), sorted([".claude/skills/mine", *(f"{a}/skills/{n}" for a in (".claude", ".codex") for n in names)]))
-        self.assertTrue(all((self.home / ".claude/skills" / n).resolve() == ROOT / "skills" / n for n in names)); self.assertNotIn("Skill added", self.run_it(ROOT / "install").stdout)
+        self.assertTrue(all((self.home / ".claude/skills" / n).resolve() == ROOT / "skills" / n for n in names)); self.assertNotIn("Skill added", self.run_it(ROOT / "install").stderr)
         self.run_it(ROOT / "install", "--uninstall"); self.assertEqual(links(), [".claude/skills/mine"])
         theirs = self.home / ".claude/skills" / names[0]; theirs.mkdir(); done = self.run_it(ROOT / "install", ok=False)
         self.assertEqual(done.returncode, 1); self.assertIn(str(theirs), done.stderr); self.assertFalse(theirs.is_symlink()); self.run_it(ROOT / "install", "--uninstall"); self.assertTrue(theirs.is_dir())
 
+    def test_the_link_of_a_skill_that_moved_away_is_removed(self):
+        at = self.home / ".claude/skills"; at.mkdir(parents=True); (at / NAME).symlink_to(ROOT / "skills/gone"); (at / "theirs").symlink_to(self.top / "gone"); self.assertIn("Removed", self.run_it(ROOT / "install").stderr)
+        self.assertFalse((at / NAME).is_symlink()); self.assertTrue((at / "theirs").is_symlink())
+
     def test_the_words_go_to_the_right_part(self):
         self.run_it(ROOT / "install"); self.run_it(NAME, "create", "v", "--type", "ml", "--no-install", "--no-git"); at = self.top / "v"
-        self.assertIn("Every decision is checked", self.run_it(NAME, "curate", "--check", cwd=at).stdout); self.assertIn("Every decision is checked", self.run_it(NAME, "curate", at, "--check").stdout)
+        self.assertIn("Every accepted decision is checked", self.run_it(NAME, "curate", "--check", cwd=at).stdout); self.assertIn("Every accepted decision is checked", self.run_it(NAME, "curate", at, "--check").stdout)
         for part in ("create", "curate"):
             self.assertIn(f"usage: {NAME} {part}", self.run_it(NAME, part, "--help").stdout); self.assertIn(f"usage: {part}", self.run_it(ROOT / part, "--help").stdout)
             self.assertIn(f"\n    {NAME} {part} ", self.run_it(NAME, part, "--help").stdout)

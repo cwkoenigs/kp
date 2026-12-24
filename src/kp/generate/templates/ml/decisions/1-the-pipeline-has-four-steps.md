@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. The pipeline has four steps
-
-## Status
-
-accepted
 
 ## Context
 

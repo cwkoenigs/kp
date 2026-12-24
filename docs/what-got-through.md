@@ -81,3 +81,11 @@ Read this only when kp has failed, or let something through. What kp is and why 
 - **Why it got through:** The tests merged branches with different decisions only.
 - **Decision:** One of the answers is kept, the same one whoever merges, and curate says so.
 - **Caught by:** test: `test_both_checked_the_same_words`
+
+## 11. Setting up is no part of curate
+
+- **When:** 2026-12-24
+- **What happened:** The pointers for agents, and the notice that they differ, were built into curate. The owner said that installing and curating should be different things.
+- **Why it got through:** Curate was the first place that needed them.
+- **Decision:** `setup/` keeps the machine up to date, `command.py` calls it in one place, and curate has no part in it.
+- **Caught by:** test: `test_curate_knows_nothing_of_the_skills`

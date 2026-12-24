@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. The library needs only Python
-
-## Status
-
-accepted
 
 ## Context
 

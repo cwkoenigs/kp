@@ -1,12 +1,16 @@
-"""The command with the name of the system: it hands over to create or curate."""
+"""The command with the name of the system: it looks whether the skills and the rules for agents are up to date, then hands over to one part."""
 
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
-from . import NAME
+from . import NAME, version
 from .create import command as create
+from .curate import changed
 from .curate import command as curate
+from .generate import rules
+from .setup import guidance, install, skills
 
 HELP = f"""{NAME} creates a project from a template, and keeps what it says about its decisions true.
 
@@ -14,13 +18,33 @@ HELP = f"""{NAME} creates a project from a template, and keeps what it says abou
   {NAME} curate [PROJECT]      mark and list the decisions. Asks before it sends a new one to the model; --yes says yes
   {' ' * len(NAME)}                       PROJECT is this folder when left out
   {NAME} curate --check        say what is unchecked. Asks no model
+  {NAME} changes [PROJECT]     what changed since the last curate that was committed. Asks no model
+  {NAME} guidance [PROJECT]    show where the rules for agents in a project differ from this {NAME}. --restore writes them anew
+  {NAME} skills [PROJECT]      the skills for this type of project, and when to use each. Every command brings them up to date
+  {NAME} setup                 put {NAME} and its skills on this machine, or mend the links. --uninstall takes them away
+  {NAME} version               which version this is, and how to update it
 
-  {NAME} create --help and {NAME} curate --help tell the rest."""
+  Each has --help."""
+
+
+OFFLINE = {"--check", "--pushed", "-h", "--help"}              # these never use the network
+
+
+def begin(words: list[str]) -> None:
+    """What every part needs first, in this one place: newer skills, and a word when the project's rules for agents differ. Neither stops a command."""
+    if words[0] in ("create", "curate", "changes", "guidance") and not OFFLINE & set(words):
+        skills.update()
+    if words[0] in ("curate", "changes", "skills") and not {"--pushed", "-h", "--help"} & set(words):
+        root = next((Path(word) for word in words[1:] if not word.startswith("-") and Path(word).is_dir()), Path("."))
+        try:
+            print(*rules.notice(root.resolve()), sep="\n", end="\n" if rules.notice(root.resolve()) else "", file=sys.stderr)
+        except OSError:                                      # the part itself says what cannot be read
+            pass
 
 
 def main() -> int:
     """Hand the other words to the part that was named."""
-    parts, words = {"create": create, "curate": curate}, sys.argv[1:]
+    parts, words = {"create": create, "curate": curate, "changes": changed, "guidance": guidance, "version": version, "skills": skills, "setup": install}, sys.argv[1:]
     if not words or words[0] in ("-h", "--help", "help"):
         print(HELP)
         return 0
@@ -28,4 +52,5 @@ def main() -> int:
         print(f"{NAME} has no command {words[0]!r}.\n\n{HELP}", file=sys.stderr)
         return 2
     sys.argv = [f"{NAME} {words[0]}", *words[1:]]
+    begin(words)
     return parts[words[0]].main()

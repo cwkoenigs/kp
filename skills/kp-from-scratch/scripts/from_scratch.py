@@ -66,7 +66,7 @@ class Space:
         for agent in ("claude", "codex", "cortex"):
             (tools / agent).chmod(0o755)
         (self.home / ".gitconfig").write_text("[user]\nname = Nobody\nemail = nobody@example.invalid\n")
-        self.env = {"HOME": str(self.home), "TMPDIR": str(top / "tmp"), "LANG": "en_US.UTF-8", "PATH": f"{self.home}/.local/bin:{tools}:/usr/bin:/bin:/usr/sbin:/sbin",
+        self.env = {"KP_SKILLS_FROM": "", "HOME": str(self.home), "TMPDIR": str(top / "tmp"), "LANG": "en_US.UTF-8", "PATH": f"{self.home}/.local/bin:{tools}:/usr/bin:/bin:/usr/sbin:/sbin",
                     "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "file", "UV_CACHE_DIR": str(top / "cache"), "UV_NO_CONFIG": "1"}
         if not cold:                                         # a copy of the packages the tests saved, and this Mac's Python. Neither is written to
             saved = KP / ".cache/uv"
@@ -117,7 +117,7 @@ def install(space: Space) -> None:
     space.run(space.source / "install")
     found = shutil.which("kp", path=space.env["PATH"])
     space.must(bool(found) and Path(found).resolve() == space.source / "main", f"install: kp on the PATH is {found}, not the copy that was installed")
-    for link in (space.home / agent / "skills" / name for agent in (".claude", ".codex") for name in ("kp", "kp-from-scratch")):
+    for link in (space.home / agent / "skills" / name for agent in (".claude", ".codex") for name in ("kp-from-scratch",)):
         space.must(link.resolve() == space.source / "skills" / link.name, f"install: the skill {link} is not the copy that was installed")
     space.run("kp", at=space.work)
 

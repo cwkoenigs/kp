@@ -148,6 +148,13 @@ def read_adr(file: Path, text: str) -> Adr:
     """Take a decision file apart: its title, its status and its sentences by section."""
     order = order_of(file.stem)
     place, status, rest = status_place(text), "", text
+    front = re.match(FRONT, text, S | M)
+    if place and front and place[0] < front.end():           # it is in the header. Does a section say it again?
+        other = status_place(blank(FRONT, text))
+        words = [re.sub(r"<!--.*?-->", "", text[p[1]:p[2]], flags=S) for p in (place, other) if p]
+        if other and state_in(words[0]) != state_in(words[1]):
+            raise ValueError(f"{file} has two states: \"{' '.join(words[0].split())[:60]}\" in its header and \"{' '.join(words[1].split())[:60]}\" below. "
+                             "Nothing was changed. Keep the one that is right, best in the header, and run this again")
     if place:
         start, a, b = place
         status, rest = re.sub(r"<!--.*?-->", "", text[a:b], flags=S).replace("\r", ""), text[:start] + "\n" + text[b:]
