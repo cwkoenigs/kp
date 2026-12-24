@@ -19,6 +19,7 @@ A decision is a short file in `docs/adr/`. When a new one is written, a model is
 | The seven accepted decisions of kp itself | checked by the real Claude |
 | Curate writes the same as the program it came from | 565 saved decisions, no difference, on 2026-12-23. That comparison is not in this folder any more |
 | A refusal by Claude Code, Codex or Cortex Code is told in plain words, and nothing counts as checked | tests with stand-ins that use the programs' own words |
+| A new agent, with one plain request and no hints, finds the skill through `AGENTS.md`, writes what was decided, asks before it spends, and leaves the rest proposed. Without kp it writes the same and says that it is unchecked | one trial each on 2026-12-24, on a made-up project with a stand-in for the check |
 
 ## What is not proven
 

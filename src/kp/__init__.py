@@ -2,4 +2,4 @@
 
 NAME = __name__                                              # the name of this folder: rename it here and nowhere else
 VERSION = 2                                                  # one more when a skill may rely on something new here. It says so in its header
-SKILLS_FROM = ""                                             # the one setting for where the skills come from: ADDRESS, or ADDRESS#BRANCH. Empty until the owner picks one
+SKILLS_FROM = "https://github.com/cwkoenigs/ds-skills.git"   # the one setting for where the skills come from: ADDRESS, or ADDRESS#BRANCH

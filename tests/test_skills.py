@@ -69,6 +69,10 @@ class Updates(unittest.TestCase):
         self.assertNotIn("Skill added", self.setup().stderr); self.assertEqual({p: os.readlink(p) for p in links}, links)
         self.setup("--uninstall"); self.assertFalse(self.data.exists()); self.assertEqual([p for p in links if p.is_symlink()], [])
 
+    def test_setup_without_access_still_gives_the_command(self):
+        self.far.rename(self.top / "gone"); done = self.setup(); self.assertIn("works without them", done.stdout); self.assertTrue((self.home / ".local/bin" / NAME).is_symlink()); at = self.make("p", "base"); self.kp("curate", at=at)
+        (self.top / "gone").rename(self.far); self.setup(); self.assertIn("First.", self.words())
+
     def test_a_skill_of_somebody_else_stays(self):
         mine = self.home / ".claude/skills" / MAIN; mine.mkdir(parents=True); (mine / "SKILL.md").write_text("mine"); self.assertIn(str(mine), self.setup(code=1).stderr); self.assertEqual((mine / "SKILL.md").read_text(), "mine")
         self.setup("--uninstall"); self.assertEqual((mine / "SKILL.md").read_text(), "mine")

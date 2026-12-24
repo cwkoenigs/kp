@@ -73,6 +73,8 @@ def add_skills() -> int:
     if not skills.source()[0]:
         print(f"The skills of {NAME} have no address yet, so none were fetched.")
     skills.update(now=True, first=True)
+    if skills.source()[0] and not skills.here():
+        print(f"{NAME} works without them. For the skills, sign in to where they are kept, on GitHub with: gh auth login. Then run: {NAME} setup")
     if not skills.agents():
         print("No agent was found, so no skill was linked. After you install Claude Code, Codex or Cortex Code, run this again.")
     return max(taken, skills.link())
