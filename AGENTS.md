@@ -13,7 +13,7 @@ Read `docs/now.md` first: one line for each decision that holds. Until 2026-12-2
 - The system's name is the folder `src/kp`. Nothing else in `src/` may spell it out. `HANDOFF.md` says what else a new name touches, what is not proven, and what comes next.
 - Every command ends with 0 for yes, 1 for no, 2 for could not tell. A second run changes nothing. When something gets through, add a test and an entry in `docs/what-got-through.md`.
 - Standard library only, and Python 3.9 or later.
-- Write a decision as a new file in `docs/adr/`, with `status`, `kind` and `date` at the top, in one of the two forms of the skill `kp-changes`, then run `./curate`. Do not edit `docs/now.md`, `docs/history.md`, `docs/now/` or the marked blocks.
+- Write a decision as a new file in `docs/adr/`, with `status`, `kind`, `date` and `changes` at the top, in one of the two forms of the skill `kp-changes`, then run `./curate`. Do not edit `docs/now.md`, `docs/history.md`, `docs/now/` or the marked blocks.
 - The files of a made project change its format when an older kp would misread them: then `FORMAT` in `seal.py` goes up by one.
 - `docs/trials/` has what happened when new agents used kp for real. Read it only when you plan another trial.
 - Run `tests/run_all.sh` before a commit. After one that touches install, create, a template, curate or the push check, also run the pattern in `skills/kp-from-scratch/SKILL.md`: it tests the last commit in a clean space.

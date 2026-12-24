@@ -118,6 +118,8 @@ There are two kinds. Ask: **would undoing this mean rethinking the project?**
 
 The forms for both are in `ds-skills`, and the skill `kp-changes` uses them. The model reads the whole text of either, so a longer one costs a little more. `kind` and `date` cost nothing to add later. A decision without a kind stays valid, and `docs/now.md` says how many there are.
 
+When you know that a decision changes an older one, say so at its top: `changes: [6]`. It is a help and no proof: kp checks as always, makes the marks from what the check found, and says in `docs/now.md` when the two differ. `docs/history.md` shows for each decision what it changed and what changed it.
+
 Then, in the project:
 
 ```bash

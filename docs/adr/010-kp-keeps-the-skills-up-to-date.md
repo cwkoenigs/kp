@@ -2,6 +2,7 @@
 status: accepted
 kind: architecture
 date: 2026-12-23
+changes: [2]
 ---
 
 # 10. kp keeps the skills up to date by itself

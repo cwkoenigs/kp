@@ -2,6 +2,7 @@
 status: accepted
 kind: architecture
 date: 2026-12-23
+changes: [8]
 ---
 
 # 9. A project has pointers for agents, and no skill

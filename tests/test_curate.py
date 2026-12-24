@@ -180,7 +180,7 @@ class Marks(Base):
     def test_an_author_who_names_a_change_that_was_not_found(self):
         self.add(1, PAY); self.go(1); self.add(2, "Pay in 45 days.", status="accepted\n\nSupersedes ADR-001"); self.go(2)
         self.assertIn("Its status says: Supersedes ADR-001", self.asked())
-        self.assertIn("ADR-002 says that it changes ADR-001, but the comparison found nothing.", self.page())
+        self.assertIn("ADR-002 says that it changes ADR-001, but the check found no change.", self.page())
 
 
 class Requests(Base):
@@ -808,7 +808,7 @@ class Kinds(Base):
         for n in (1, 2):
             self.add(n, f"Tea {n}."); self.go(n)
         self.commit(); self.add(3, "Milk."); self.go(3); self.file(3).unlink(); self.rebuild(); self.assertNotIn("T3", self.past()); self.fine()
-        self.file(1).unlink(); self.assertEqual(self.run_it("--check").returncode, 1); self.rebuild(); self.assertIn("| T1 (`001-x.md`) | - | deleted |", self.past()); self.fine(); self.commit("2026-03-03"); self.fine(); self.rebuild(); self.fine()
+        self.file(1).unlink(); self.assertEqual(self.run_it("--check").returncode, 1); self.rebuild(); self.assertIn("| T1 (`001-x.md`) | - | - | deleted |", self.past()); self.fine(); self.commit("2026-03-03"); self.fine(); self.rebuild(); self.fine()
         self.git("checkout", "-q", "HEAD~1", "--", "docs/adr"); self.rebuild(); self.assertNotIn("deleted", self.past()); self.assertIn("[T1]", self.past())
 
     def test_a_push_sees_the_page_too(self):
@@ -819,6 +819,44 @@ class Kinds(Base):
         self.add(1, "Tea."); self.go(1); self.commit(); file = self.at / "docs/history.md"; file.write_text(self.past().replace("| holds |", "| holds, says Kim |") + "We chose tea in the cellar.\n"); was = self.all_files()
         done = self.run_it("--rebuild"); self.assertEqual(done.returncode, 2); self.assertIn("We chose tea in the cellar.", done.stderr); self.assertIn("says Kim", done.stderr); self.assertEqual(self.all_files(), was)
         self.assertEqual(self.run_it("--rebuild", "--set-aside").returncode, 0); self.assertIn("in the cellar", (self.at / "docs/set-aside.md").read_text()); self.assertNotIn("Kim", self.past()); self.assertEqual(self.row(1)[1], self.row(1)[1]); self.fine()
+
+    def test_what_an_author_says_is_compared_and_never_believed(self):
+        self.add(1, "Tea."); self.go(1); self.add(2, "Milk."); self.go(2); self.add(3, "No tea."); plain = adr.read_adr(self.file(3), self.adr(3)).key
+        self.head(3, "kind: choice", "changes: [2]"); self.assertEqual(adr.read_adr(self.file(3), self.adr(3)).key, plain)
+        self.rebuild(); self.assertIn("ADR-003 has to be checked", self.page()); self.assertIn("It changes ADR-002 (declared, not checked).", self.page()); self.assertEqual(self.row(3)[4], "ADR-002 (declared, not checked)")
+        self.assertIn("- 002 line of 2\n", self.page()); self.assertNotIn("<!-- now:", self.adr(2)); self.assertEqual(self.run_it("--check").returncode, 1)          # it is no mark, and still due
+        self.go(3, whole("001")); self.assertNotIn("changes", self.asked().split("T3")[1]); self.assertNotIn("declared", self.page())
+        self.assertIn("- ADR-003 says that it changes ADR-002, but the check found no change.\n", self.page()); self.assertIn("- ADR-003 also changes ADR-001, as the check found.", self.page())
+        self.assertEqual((self.row(3)[4], self.row(1)[-1], self.row(2)[-1]), ("ADR-001", "replaced by ADR-003 |", "holds |")); calls = self.calls(); self.assertIn("To look at: ADR-003 says", subprocess.run([sys.executable, RUN, self.at, "--check"], capture_output=True, text=True).stdout)
+        self.file(3).write_text(self.adr(3).replace("changes: [2]", "changes: [1]")); self.assertEqual(self.plain().returncode, 0); self.assertNotIn("To look at", self.page()); self.assertEqual(self.calls(), calls); self.fine()
+
+    def test_the_request_is_the_same_with_and_without_it(self):
+        self.add(1, "Tea."); self.go(1); self.add(2, "Milk."); self.go(2); was = (self.top / "asked").read_bytes(); self.at = self.top / "q"; (self.at / "docs/adr").mkdir(parents=True)
+        self.add(1, "Tea."); self.go(1); self.add(2, "Milk."); self.head(2, "kind: architecture", "date: 2026-01-02", "changes: [1]"); self.go(2); self.assertEqual((self.top / "asked").read_bytes(), was)
+
+    def test_a_number_that_cannot_be_right_is_named(self):
+        for n in (1, 2, 3):
+            self.add(n, f"Tea {n}."); self.go(n)
+        self.head(2, "changes: [9, 3, 2]"); self.rebuild(); page = self.page()
+        for number, why in (("009", "there is no decision with that number"), ("003", "it is no older decision"), ("002", "it is no older decision")): self.assertIn(f"ADR-002 says that it changes ADR-{number}, but {why}.", page)
+        self.head(1, "changes: soon"); self.rebuild(); self.assertIn('ADR-001: its changes "soon" are no list of numbers', self.page())
+
+    def test_only_who_uses_the_line_hears_that_it_is_short(self):
+        self.add(1, "Tea."); self.go(1); self.add(2, "No tea."); self.go(2, whole("001")); self.assertNotIn("To look at", self.page())
+        self.head(2, "changes: []"); self.rebuild(); self.assertIn("ADR-002 also changes ADR-001", self.page())
+
+    def test_a_proposed_one_says_what_it_would_change(self):
+        self.add(1, "Tea."); self.go(1); self.add(2, "Milk.", status="proposed"); self.head(2, "changes: 1"); self.rebuild()
+        self.assertIn("- 002 T2; changes ADR-001 (declared, not checked)", self.page()); self.assertEqual(self.row(2)[4], "ADR-001 (declared, not checked)"); self.assertEqual(self.row(1)[-1], "holds |"); self.fine()
+
+    def test_every_way_to_write_the_list(self):
+        for text, want in (("[6, 8]", [6, 8]), ("[]", []), ("", []), ("6", [6]), ("[ADR-006, '008']  # two", [6, 8]), ("\n  - 6\n- ADR-8-tea", [6, 8]), ("none", []), ("[006-pay-later]", [6])):
+            self.assertEqual(adr.named(f"---\nstatus: accepted\nchanges: {text}\ndate: 2026-01-02\n---\n"), (want, []), text)
+        for text in ("[6,", "6-8", "[six]", "[[6]]"): self.assertTrue(adr.named(f"---\nchanges: {text}\n---\n")[1], text)
+        self.assertEqual(adr.named("---\nstatus: accepted\n---\n"), (None, []))
+
+    def test_no_request_fills_a_cache(self):
+        (self.bin / "claude").write_text(f"#!/bin/sh\ncat > /dev/null\necho \"$DISABLE_PROMPT_CACHING\" > {self.top}/cache\ncat {self.top}/answer\n"); self.add(1, "Tea."); self.go(1); self.assertEqual((self.top / "cache").read_text(), "1\n")
 
     def test_two_branches_meet(self):
         self.add(1, "Tea."); self.go(1); self.commit(); main = self.git("branch", "--show-current").strip()

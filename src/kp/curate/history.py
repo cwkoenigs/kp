@@ -1,4 +1,4 @@
-"""docs/history.md: every decision there ever was, with its date, its kind and what became of it. The code writes it, and asks nobody.
+"""docs/history.md: every decision there ever was, with its date, its kind, what it changed and what became of it. The code writes it, and asks nobody.
 
 A date is what the file says. When it says none, it is the day on which Git got the file, and from then on the page itself keeps it:
 so the page is the same on every machine, also where Git knows less. A decision whose file was deleted keeps its line.
@@ -15,13 +15,14 @@ from urllib.parse import quote, unquote
 from .. import NAME
 from .adr import DAY, M, Adr, order_of
 from .gather import HISTORY, Project, View, names
+from .lineage import found, unchecked
 from .notice import to_check
 from .past import ask, sides
 from .seal import intact, sealed
 
 UNKNOWN, GONE = "unknown", "deleted"
-HEAD = ("| No. | Date | Decision | Kind | What became of it |", "|---|---|---|---|---|")
-ROW = rf"^\| (\S+) \| ({DAY}|{UNKNOWN}) \| (?:\[(.*)\]\((\S+)\)|(.*) \(`(.+)\.md`\)) \| (\S+) \| (.*) \|$"
+HEAD = ("| No. | Date | Decision | Kind | It changes | What became of it |", "|---|---|---|---|---|---|")
+ROW = rf"^\| (\S+) \| ({DAY}|{UNKNOWN}) \| (?:\[(.*)\]\((\S+)\)|(.*) \(`(.+)\.md`\)) \| (\S+) \| ([^|]*) \| (.*) \|$"
 
 
 @dataclass
@@ -44,7 +45,7 @@ def rows_in(texts: list[str]) -> dict[str, Row]:
     """File name -> its line, from pages that are as this program wrote them. Of two dates the earlier one."""
     out: dict[str, Row] = {}
     for text in filter(intact, texts):
-        for label, day, title, link, old_title, old_name, kind, became in re.findall(ROW, text, M):
+        for label, day, title, link, old_title, old_name, kind, _, became in re.findall(ROW, text, M):
             name = old_name or unquote(link).rpartition("/")[2][:-3]
             row = out.setdefault(name, Row(label, day, title or old_title, kind, became))
             row.day = min(row.day, day)                      # a day sorts before "unknown"
@@ -86,6 +87,12 @@ def became(project: Project, seen: View, due: dict, name: str) -> str:
     return (f"holds in part, changed by {names(project, state.by)}" if state.by else "holds") + (", not checked yet" if name in due else "")
 
 
+def changes(project: Project, seen: View, due: dict, name: str) -> str:
+    """What it changed itself. Until it is checked, what its author says."""
+    some = found(project, seen, name)
+    return names(project, some) if some else unchecked(project, name).removeprefix("changes ") if name in due or project.adrs[name].status == "proposed" else ""
+
+
 def gone(project: Project, before: dict[str, Row]) -> dict[str, Row]:
     """The lines of decisions whose file was deleted. Not of one that was renamed, or that was never committed."""
     titles = {cell(a.title) for a in project.adrs.values()}
@@ -103,6 +110,6 @@ def history(project: Project, seen: View) -> str:
     """The whole page."""
     before, due, folder = known(project), to_check(project, seen), project.folder.relative_to(project.root).as_posix()
     way = os.path.relpath(folder, os.path.dirname(HISTORY))
-    lines = {a.order: f"| {a.label} | {day_of(project, a, before)} | [{cell(a.title)}]({quote(f'{way}/{a.file.name}')}) | {a.kind or '-'} | {cell(became(project, seen, due, n))} |" for n, a in project.adrs.items()}
-    lines.update({order_of(n): f"| {r.label} | {r.day} | {r.title} (`{n}.md`) | {r.kind} | {GONE} |" for n, r in gone(project, before).items()})
+    lines = {a.order: f"| {a.label} | {day_of(project, a, before)} | [{cell(a.title)}]({quote(f'{way}/{a.file.name}')}) | {a.kind or '-'} | {changes(project, seen, due, n) or '-'} | {cell(became(project, seen, due, n))} |" for n, a in project.adrs.items()}
+    lines.update({order_of(n): f"| {r.label} | {r.day} | {r.title} (`{n}.md`) | {r.kind} | - | {GONE} |" for n, r in gone(project, before).items()})
     return sealed("\n".join(["# Every decision so far", "", f"What holds today is in now.md. Written by {NAME}, do not edit.", "", *HEAD, *(lines[k] for k in sorted(lines))]) + "\n")

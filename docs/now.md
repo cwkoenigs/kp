@@ -22,4 +22,8 @@ One line for each decision that holds. The details and the reason are in the fil
 - 013 Setting up: `src/kp/setup/` installs kp and its skills and updates the skills, apart from curate, as its own command `kp setup`; kp updates by pulling its repository.
 - 014 History: `docs/history.md`, written by kp without a model, has a line for every decision so far, even deleted ones, with date, kind and outcome.
 
-<!-- seal 3 c811d0cf -->
+## Only proposed, not agreed
+
+- 015 A decision names the older ones that it changes
+
+<!-- seal 3 18655aad -->

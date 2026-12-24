@@ -43,6 +43,7 @@ class Adr:
     kind: str = ""                                           # architecture or choice, when its header says so
     date: str = ""                                           # when the file says it
     odd: list = field(default_factory=list)                  # what its header says and nobody understands
+    changes: list | None = None                              # the numbers of the older ones that its author says it changes. None: does not say
 
     @property
     def name(self) -> str:
@@ -143,9 +144,22 @@ def state_in(status: str) -> str:
     return next(state for state, words in STATES.items() if re.fullmatch(words, best[1], I))
 
 
-def facts(text: str) -> tuple[str, str, list[str]]:
-    """The kind and the date that a file gives, and what is wrong with them. Neither is part of its words, so adding them asks nobody anything."""
-    front, said, odd = re.match(FRONT, text, S | M), {}, []
+def named(front: str) -> tuple[list[int] | None, list[str]]:
+    """The numbers in "changes: [6, ADR-008]" or in a list below it, and what is wrong with them."""
+    found = re.search(r"^changes[ \t]*:([^\r\n]*(?:\r?\n[ \t]*-[ \t][^\r\n]*)*)", front, I | M)
+    if not found:
+        return None, []
+    given = re.sub(r"(?:^|\s)#.*|^[ \t]*-[ \t]", " ", found[1], flags=M).strip()
+    inside = given[1:-1] if re.fullmatch(r"\[[^\[\]]*\]", given) else given
+    words = [w for w in re.split(r"[\s,\"']+", inside) if w and w.lower() not in ("none", "null", "~")]
+    good = [order_of(w)[0] for w in words if re.fullmatch(rf"(?:ADR[-_]?)?(?:{DAY}|\d+)(?:-[a-z]\S*)?", w, I)]
+    return list(dict.fromkeys(good)), [] if len(good) == len(words) else [f"its changes \"{' '.join(given.split())[:60]}\" are no list of numbers such as [6, 8]"]
+
+
+def facts(text: str) -> tuple[str, str, list[int] | None, list[str]]:
+    """The kind, the date and the changes that a file gives, and what is wrong with them. None is part of its words, so adding them asks nobody anything."""
+    front, said = re.match(FRONT, text, S | M), {}
+    changes, odd = named(front.group()) if front else (None, [])
     for name in ("kind", "date"):
         found = front and re.search(rf"^{name}[ \t]*:([^\r\n]*)", front.group(), I | M)
         said[name] = re.sub(r"(?:^|\s)#.*", "", found[1]).strip(" \t\"'") if found else ""
@@ -160,7 +174,7 @@ def facts(text: str) -> tuple[str, str, list[str]]:
     except ValueError:
         odd.append(f"its date \"{day}\" is no day such as 2026-01-31")
         day = ""
-    return kind if kind in KINDS else "", day, odd
+    return kind if kind in KINDS else "", day, changes, odd
 
 
 def numbers_in(claim: str) -> list[int]:
@@ -200,8 +214,8 @@ def read_adr(file: Path, text: str) -> Adr:
             for head, body in [("", parts[0]), *zip(parts[1::2], parts[2::2])] for s in sentences(body)]
     above = "\n".join([front.group() if front else "", *(s for part, s in said if part in ("header", "text"))])
     claims = [" ".join(m.group().split()) for t in (status, above) for m in re.finditer(CLAIM, t, I)]
-    kind, day, odd = facts(text)
-    return Adr(file, text, order, title, said, state_in(status), " ".join(status.split()), " ".join(claims), [k for c in claims for k in numbers_in(c)], kind=kind, date=day, odd=odd)
+    kind, day, changes, odd = facts(text)
+    return Adr(file, text, order, title, said, state_in(status), " ".join(status.split()), " ".join(claims), [k for c in claims for k in numbers_in(c)], kind=kind, date=day, odd=odd, changes=changes)
 
 
 def without_block(text: str) -> str:

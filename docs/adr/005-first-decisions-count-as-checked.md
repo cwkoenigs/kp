@@ -2,6 +2,7 @@
 status: accepted
 kind: choice
 date: 2026-12-23
+changes: [1]
 ---
 
 # 5. The first decisions of a new project count as checked
