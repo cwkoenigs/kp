@@ -86,6 +86,11 @@ class Adopt(Base):
                 self.assertEqual(self.files(self.at / folder), was); self.assertEqual(self.git("config", "core.hooksPath").stdout.strip(), folder); self.assertFalse((self.at / ".git/hooks/pre-push").exists())
                 self.assertIn("as this program", self.kp("guidance")); self.git("reset", "-q", "--hard"); self.git("clean", "-qfdx")
 
+    def test_a_folder_of_hooks_that_lacks_only_this_one_gets_it(self):
+        mine = self.put(".githooks/pre-commit", HOOK.format("/dev/null"), 0o755); self.git("config", "core.hooksPath", ".githooks"); self.commit()
+        self.assertIn("push is on", self.kp("adopt", "--dry-run")); self.assertIn("push is on", self.kp("adopt")); self.assertIn("push is on", self.kp("adopt")); self.assertEqual(mine.read_text(), HOOK.format("/dev/null"))
+        self.assertTrue(os.access(self.at / ".githooks/pre-push", os.X_OK)); self.assertFalse((self.at / ".git/hooks/pre-push").exists())
+
     def test_what_cannot_be_adopted_is_left_alone(self):
         self.put("sub/x", "x"); self.refused("not the top folder", at=self.at / "sub"); (self.top / "plain").mkdir(); self.refused("not the top folder", at=self.top / "plain")
         self.put("docs/now.md", "mine"); self.refused("docs/now.md is there already"); os.remove(self.at / "docs/now.md")

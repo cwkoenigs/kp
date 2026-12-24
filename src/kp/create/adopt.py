@@ -159,11 +159,13 @@ def push_check(root: Path) -> tuple[Path | None, str]:
     hooks, inside = ((root / run(root, "git", "rev-parse", *words).strip()).resolve() for words in (("--git-path", "hooks"), ("--git-common-dir",)))
     hook, own = hooks / "pre-push", (root / HOOK)
     foreign = own.exists() and not rules.carried(own.read_text(encoding="utf-8", errors="replace"))
+    if hook == own.resolve() and not own.exists():           # Git looks there already, and the file is one of those that are added
+        return None, "The check before a push is on in this clone"
     is_now = hook.read_text(encoding="utf-8", errors="replace") if hook.is_file() else ""
     if not foreign and (is_now == FORWARD or hook == own.resolve() and is_now) and os.access(hook, os.X_OK):
         return None, "The check before a push is on"
     if foreign or hook.exists() or hook.is_symlink() or inside not in hooks.parents:
-        return None, (f"The check before a push is not on: this project has its own hooks, in {own if foreign else hooks}, and they were left alone. "
+        return None, (f"The check before a push is not on: this project has its own hooks, in {own if foreign else hooks}, and they were left alone{'' if foreign else f', so nothing runs {HOOK}'}. "
                       f"To have it, put this line in the hook that runs before a push: {NAME} curate --check || exit 1")
     return hook, "The check before a push is on in this clone. In another clone, run this command once"
 
