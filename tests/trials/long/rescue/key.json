@@ -1,0 +1,50 @@
+{
+ "a-empty-shifts": {
+  "changes": {
+   "1": "part"
+  },
+  "rejected": [
+   1,
+   5
+  ]
+ },
+ "b-shorter-shifts": {
+  "changes": {
+   "3": "whole",
+   "4": "part"
+  },
+  "rejected": [
+   2
+  ]
+ },
+ "c-cards": {
+  "changes": {
+   "8": "part",
+   "9": "part"
+  },
+  "rejected": [
+   10
+  ]
+ },
+ "d-without-power": {
+  "changes": {},
+  "rejected": [
+   5,
+   10
+  ]
+ },
+ "e-swaps": {
+  "changes": {
+   "7": "part"
+  },
+  "rejected": [
+   2
+  ]
+ },
+ "f-learners": {
+  "changes": {},
+  "rejected": [
+   4
+  ]
+ }
+}

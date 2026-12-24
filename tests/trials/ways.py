@@ -67,8 +67,8 @@ WAYS = {"full": full, "one line": one_line}
 
 def dollars(costs):
     """At list price, as the agent said it. None when it does not say."""
-    known = [c["dollars"] for c in costs if c.get("dollars") is not None]
-    return sum(known) if known or not costs else None
+    known = [c.get("dollars") for c in costs]
+    return None if None in known else sum(known)
 
 
 class Purse:
@@ -97,14 +97,21 @@ def run(jobs, purse, done, size=10, guess=0.05):
         def one(job):
             try:
                 return job, WAYS[job[1]](job[2], job[3]), ""
+            except model.Refused as bad:
+                return job, None, str(bad)
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as bad:
                 return job, {"changes": None, "costs": []}, str(bad)[-300:]
         with ThreadPoolExecutor(5) as pool, done.open("a") as out:
             got = list(pool.map(one, batch))
             for job, r, why in got:
+                if r is None:
+                    continue
                 out.write(json.dumps({"id": job[0], "way": job[1], **r, "why": why}, ensure_ascii=False) + "\n")
                 if purse:
-                    purse.pay(f"{job[1]} {job[0]}", dollars(r["costs"]) if r["costs"] else 0.05)      # one that failed: a guess on the high side
-        each = [dollars(r["costs"]) or 0 for _, r, _ in got]; worst = max([worst, *each])
-        print(f"{i + len(batch)} of {len(todo)}: this batch ${sum(each):.3f}" + (f", ${purse.spent():.2f} of ${purse.limit:.2f} in all" if purse else ""), flush=True)
+                    purse.pay(f"{job[1]} {job[0]}", (dollars(r["costs"]) if r["costs"] else None) or 0.05)      # one that failed: a guess on the high side
+        no = [why for _, r, why in got if r is None]
+        if no:
+            print(no[0]); return False                       # no other request would be answered either; a second run goes on from here
+        each = [dollars(r["costs"]) for _, r, _ in got]; worst = max([worst, *(e or 0 for e in each)])
+        print(f"{i + len(batch)} of {len(todo)}: this batch " + ("at a price that the agent does not say" if None in each else f"${sum(each):.3f}") + (f", ${purse.spent():.2f} of ${purse.limit:.2f} in all" if purse else ""), flush=True)
     return True

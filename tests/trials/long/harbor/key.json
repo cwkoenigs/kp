@@ -1,0 +1,58 @@
+{
+ "a-reservations": {
+  "changes": {
+   "4": "part",
+   "6": "part"
+  },
+  "rejected": [
+   3
+  ]
+ },
+ "b-depth": {
+  "changes": {
+   "8": "part"
+  },
+  "rejected": [
+   2
+  ]
+ },
+ "c-meters": {
+  "changes": {
+   "12": "part",
+   "10": null
+  },
+  "rejected": []
+ },
+ "d-privacy": {
+  "changes": {
+   "7": "part"
+  },
+  "rejected": [
+   11
+  ]
+ },
+ "e-releases": {
+  "changes": {},
+  "rejected": [
+   1,
+   2
+  ]
+ },
+ "f-prices": {
+  "changes": {
+   "5": null,
+   "13": "part"
+  },
+  "rejected": [
+   6
+  ]
+ },
+ "g-north-pier": {
+  "changes": {
+   "1": "part",
+   "2": "whole",
+   "10": "whole"
+  },
+  "rejected": []
+ }
+}
