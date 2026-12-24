@@ -10,7 +10,7 @@ date: 2026-03-02
 
 From this summer the new north pier has 40 berths, on the other side of the ferry quay. On foot it is eleven minutes from there to the harbor office. The council has built a small hut at the head of the pier, with electricity and a network cable to the office through the harbor's own pipe. In the season somebody will be there from ten to six.
 
-Both counters give berths, enter arrivals and take money. They have to see the same harbor: a boat that was given a berth in one place may not be offered the same one in the other.
+Both counters give berths. Radio calls are answered in the office alone, and that is also where all skippers pay. Both counters have to see the same harbor: a boat that was given a berth in one place may not be offered the same one in the other.
 
 Until now the program was made for one person at one desk. The question is how two places work with the same data, and what happens to one when the other fails.
 

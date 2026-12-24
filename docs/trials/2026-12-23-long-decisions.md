@@ -17,3 +17,7 @@ Written before anything was sent. The results are below the plan.
 **Limit.** $4.00 at list price together with the one-line trial. The subagent counts too.
 
 **What 20 cannot show.** It finds a big fault, not a small one. I wrote the texts and the key, so they are what I think is hard.
+
+## The key, checked before the run
+
+A subagent read the texts without the key and found the same 25 changes, and no other. It was unsure about four more. For two of them, 004 and 006 in `harbor/g-north-pier`, the text was unclear, and it now says that radio calls and payment stay in the office. The other two are not changes, as it also thought: `archive/g-parishes` with 010, and `rescue/d-without-power` with 008.
