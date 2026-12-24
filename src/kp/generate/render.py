@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 from .. import NAME
@@ -76,7 +77,7 @@ def render(name: str, kind: str, python: str) -> dict[str, str]:
     """Path -> text for every file of the project."""
     major, minor = (int(k) for k in python.split("."))
     package, mine = name.replace("-", "_"), about(kind)
-    tokens = {"name": name, "pkg": package, "tag": VERSION, "description": mine["description"], "command": NAME, "rules": rules.section(),
+    tokens = {"name": name, "pkg": package, "tag": VERSION, "description": mine["description"], "command": NAME, "today": date.today().isoformat(), "rules": rules.section(),
               "python_minor": python, "requires_python": f">={major}.{minor},<{major}.{minor + 1}"}
     tokens.update(example=fill(mine["example"], tokens), expected=fill(mine["expected"], tokens))
     files = {}

@@ -1,17 +1,14 @@
 ---
 status: accepted
+kind: choice
+date: {{today}}
+sets:
+  tables: pandas
+  charts: matplotlib
 ---
 
 # {{number}}. pandas and matplotlib for the analysis
 
-## Context
+## Why
 
 The sample needs tables and charts.
-
-## Decision
-
-Tables are handled with pandas and charts are drawn with matplotlib.
-
-## Consequences
-
-Both are installed with the project.

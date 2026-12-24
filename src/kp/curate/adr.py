@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
+
+from . import settings
 
 I, M, S = re.IGNORECASE, re.MULTILINE, re.DOTALL
 STATES = {"ended": r"super[sc]eded|replaced|obsolete|deprecated|retired",                       # held once: what it changed stays changed
@@ -14,6 +17,7 @@ STATES = {"ended": r"super[sc]eded|replaced|obsolete|deprecated|retired",       
           "accepted": r"accepted|approved|active|decided|adopted|implemented|done|agreed|ratified|final"}
 ANY = "|".join(STATES.values())
 DAY = r"\d{4}-\d\d-\d\d"
+KINDS = {"architecture": "Architecture", "choice": "Choices"}   # as a file says it, and as the page heads it
 PAD = r"(?:[^\w\r\n]|_)*"                                    # marks around a word, on the same line
 FILE = r"(?:\[(?![ x]\])|ADR|#\d|\d+\b(?!-\d))"
 CLAIM = rf"\b(?:super[sc]edes|replaces|amends)\b[^\n]*(?:\n\s*(?:[-*+]\s+)?{FILE}[^\n]*)*"
@@ -38,6 +42,11 @@ class Adr:
     claims: str                                              # "Supersedes ADR-001", when the author wrote so
     over: list                                               # the numbers in it
     label: str = ""                                          # "008", or its whole name when two files have that number
+    kind: str = ""                                           # architecture or choice, when its header says so
+    date: str = ""                                           # when the file says it
+    odd: list = field(default_factory=list)                  # what its header says and nobody understands
+    sets: dict = field(default_factory=dict)                 # the settings in its header: part of its words, unlike kind, date and changes
+    changes: list | None = None                              # the numbers of the older ones that its author says it changes. None: does not say
 
     @property
     def name(self) -> str:
@@ -138,6 +147,39 @@ def state_in(status: str) -> str:
     return next(state for state, words in STATES.items() if re.fullmatch(words, best[1], I))
 
 
+def named(front: str) -> tuple[list[int] | None, list[str]]:
+    """The numbers in "changes: [6, ADR-008]" or in a list below it, and what is wrong with them."""
+    found = re.search(r"^changes[ \t]*:([^\r\n]*(?:\r?\n[ \t]*-[ \t][^\r\n]*)*)", front, I | M)
+    if not found:
+        return None, []
+    given = re.sub(r"(?:^|\s)#.*|^[ \t]*-[ \t]", " ", found[1], flags=M).strip()
+    inside = given[1:-1] if re.fullmatch(r"\[[^\[\]]*\]", given) else given
+    words = [w for w in re.split(r"[\s,\"']+", inside) if w and w.lower() not in ("none", "null", "~")]
+    good = [order_of(w)[0] for w in words if re.fullmatch(rf"(?:ADR[-_]?)?(?:{DAY}|\d+)(?:-[a-z]\S*)?", w, I)]
+    return list(dict.fromkeys(good)), [] if len(good) == len(words) else [f"its changes \"{' '.join(given.split())[:60]}\" are no list of numbers such as [6, 8]"]
+
+
+def facts(text: str) -> tuple[str, str, list[int] | None, list[str]]:
+    """The kind, the date and the changes that a file gives, and what is wrong with them. None is part of its words, so adding them asks nobody anything."""
+    front, said = re.match(FRONT, text, S | M), {}
+    changes, odd = named(front.group()) if front else (None, [])
+    for name in ("kind", "date"):
+        found = front and re.search(rf"^{name}[ \t]*:([^\r\n]*)", front.group(), I | M)
+        said[name] = re.sub(r"(?:^|\s)#.*", "", found[1]).strip(" \t\"'") if found else ""
+    kind, day = said["kind"].lower(), said["date"][:10]
+    if kind and kind not in KINDS:
+        odd.append(f"its kind \"{kind[:40]}\" is neither {' nor '.join(KINDS)}, so it is not sorted")
+    if not day:                                              # older styles have a section or a line for it
+        found = re.search(rf"^[^\w\n]*Date\b\W*({DAY})\b", blank(rf"<!--.*?-->|{FENCE}|{FRONT}", text), I | M)
+        day = found[1] if found else ""
+    try:
+        day = day and date.fromisoformat(day).isoformat()
+    except ValueError:
+        odd.append(f"its date \"{day}\" is no day such as 2026-01-31")
+        day = ""
+    return kind if kind in KINDS else "", day, changes, odd
+
+
 def numbers_in(claim: str) -> list[int]:
     """The numbers of the files in "Supersedes [ADR-3: Use MySQL 8](003-x.md) and ADR-5 (2026-01-02)"."""
     claim = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", lambda m: f" ADR-{re.search(r'[0-9]+', m[2]).group()} " if re.search(r"\d", m[2]) else m[1], re.sub(DAY, "", claim))
@@ -175,7 +217,13 @@ def read_adr(file: Path, text: str) -> Adr:
             for head, body in [("", parts[0]), *zip(parts[1::2], parts[2::2])] for s in sentences(body)]
     above = "\n".join([front.group() if front else "", *(s for part, s in said if part in ("header", "text"))])
     claims = [" ".join(m.group().split()) for t in (status, above) for m in re.finditer(CLAIM, t, I)]
-    return Adr(file, text, order, title, said, state_in(status), " ".join(status.split()), " ".join(claims), [k for c in claims for k in numbers_in(c)])
+    kind, day, changes, odd = facts(text)
+    header = re.match(FRONT, text, S | M)
+    sets = settings.read(header.group(), file.name) if header else {}
+    if sets and kind != "choice":
+        raise ValueError(f"{file.name} has sets, and those belong in a decision of the kind choice. Nothing was changed. Say kind: choice, or write it in sentences")
+    said = [("decision", settings.sentence(k, v)) for k, v in sets.items()] + said
+    return Adr(file, text, order, title, said, state_in(status), " ".join(status.split()), " ".join(claims), [k for c in claims for k in numbers_in(c)], kind=kind, date=day, odd=odd, changes=changes, sets=sets)
 
 
 def without_block(text: str) -> str:

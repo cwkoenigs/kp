@@ -68,8 +68,9 @@ def told(what: str, todo: str, said: str = "") -> str:
 def ask(prompt: str) -> tuple[str, dict]:
     """Send one prompt to the agent's command line and return its answer and what it took, as far as it says so. The only place that starts one."""
     with tempfile.TemporaryDirectory() as nowhere:           # away from the project, so that none of its files are read
-        answer = Path(nowhere) / "answer.txt"
+        answer, env = Path(nowhere) / "answer.txt", dict(os.environ)
         if AGENT == "claude":
+            env["DISABLE_PROMPT_CACHING"] = "1"           # each request is another one, so nothing is ever read from a cache that costs up to twice the price to fill
             command = ["claude", "-p", "--model", MODEL, "--effort", EFFORT, "--safe-mode", "--setting-sources", "", "--strict-mcp-config", "--tools", "",
                        "--no-session-persistence", "--system-prompt", SYSTEM, "--output-format", "json"]
             prompt = prompt.replace("@", "＠")               # claude would open the file in "@/some/path"
@@ -85,7 +86,7 @@ def ask(prompt: str) -> tuple[str, dict]:
             raise ValueError(f"{NAME.upper()}_AGENT is {AGENT!r}; it can be claude, codex or cortex")
         try:
             run = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                   cwd=nowhere, start_new_session=True)
+                                   cwd=nowhere, env=env, start_new_session=True)
         except (FileNotFoundError, PermissionError):
             raise Refused(told(f"{PROGRAMS[AGENT][0]} was not found: the command {AGENT} is not installed, or not on your PATH.", f"Install it, and see that {AGENT} starts in a terminal."))
         try:

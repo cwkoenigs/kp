@@ -12,9 +12,10 @@
 
 docs/now/008-pay-later.json   what the model answered about ADR-008: the only thing that is kept
 docs/adr/001-pay.md           gets a marked block under its title when a later decision replaced or changed it
-docs/now.md                   one line for each decision that holds, and a list of what is not decided
+docs/now.md                   one line for each decision that holds, architecture first, and a list of what is not decided
+docs/history.md               every decision there ever was, with its date, its kind, what it changed and what became of it
 
-The model only answers questions. The marks and the page follow from the ADR files and docs/now/, so they can
+The model only answers questions. The marks and the pages follow from the ADR files and docs/now/, so they can
 always be made again, and a change that no longer counts takes its marks with it. To correct a wrong mark, a person
 can edit "changes" or "line" in its record in docs/now/ and rebuild: the page then says so. Each file has a seal, so an
 edit by hand is noticed. What was written there is shown and never dropped, and a record whose "key" or "seen" was
@@ -37,13 +38,15 @@ from pathlib import Path
 from .. import NAME, model
 from .byhand import ASIDE, by_hand, set_aside, should
 from .byhand import told as told_by_hand
-from .gather import PAGE, RECORDS, Project, load, same, tidy, view, write
+from .gather import HISTORY, PAGE, RECORDS, Project, load, same, tidy, view, write
+from .lineage import compare
 from .notice import Unchecked, check, keep, prepare, to_check
 from .pushed import outgoing, tree
+from .settings import new_names
 
-# About what a request takes with claude and opus: measured on 564 requests, dollars as claude reported them in December 2026.
+# About what a request takes with claude and opus: measured on 564 requests. Dollars are the list price in December 2026, without a cache.
 BASE_TOKENS, CHARS_PER_TOKEN, ANSWER_TOKENS = 844, 3.12, 296
-DOLLARS_IN, DOLLARS_OUT = 8 / 1e6, 20 / 1e6
+DOLLARS_IN, DOLLARS_OUT = 4 / 1e6, 20 / 1e6
 
 
 # --------------------------------------------------------------------------- the four steps
@@ -71,7 +74,7 @@ def rebuild(root: Path, aside: bool = False) -> Project:
             set_aside(project, found)
             project = load(root)
             project.told.append(f"What was written by hand is now in {ASIDE}.")
-        project.told += [f"{f.relative_to(root)}: the merge conflict is settled." for f in (project.root / PAGE, *(a.file for a in project.adrs.values())) if f.is_file() and b"\n<<<<<<< " in b"\n" + f.read_bytes()]
+        project.told += [f"{f.relative_to(root)}: the merge conflict is settled." for f in (project.root / PAGE, project.root / HISTORY, *(a.file for a in project.adrs.values())) if f.is_file() and b"\n<<<<<<< " in b"\n" + f.read_bytes()]
         tidy(project)
         for file, text in due_files(project).items():
             write(file, text)
@@ -221,7 +224,7 @@ def look(root: Path, how: argparse.Namespace) -> int:
     due = to_check(project, view(project))
     if how.dry_run:
         about = estimate(project, due)
-        print(json.dumps({**about, "to_check": [project.adrs[n].file.name for n in due]}) if how.json else "\n".join([*told_due(project, due), f"{in_words(about)}. Nothing was sent."]))
+        print(json.dumps({**about, "to_check": [project.adrs[n].file.name for n in due]}) if how.json else "\n".join([*told_due(project, due), *new_names(project, due), f"{in_words(about)}. Nothing was sent."]))
         return 0
     said, edited = found(project), by_hand(project)
     said += [f"Written by hand: {file.relative_to(root)}: {line}" for file, lines in edited.items() for line in lines]
@@ -229,7 +232,7 @@ def look(root: Path, how: argparse.Namespace) -> int:
         print(json.dumps({"to_check": [project.adrs[n].file.name for n in due], "out_of_date": old_files(project), "not_read": [str(f.relative_to(root)) for f in project.unread],
                           "by_hand": {str(f.relative_to(root)): lines for f, lines in edited.items()}}, ensure_ascii=False))
     else:
-        print("\n".join([*(said or ["Every accepted decision is checked, and every file is up to date."]), *(f"To look at: {note}" for note in project.notes)]))
+        print("\n".join([*(said or ["Every accepted decision is checked, and every file is up to date."]), *(f"To look at: {note}" for note in [*compare(project, view(project), due), *project.notes])]))
     return int(bool(said))
 
 
@@ -243,7 +246,7 @@ def curate(root: Path, how: argparse.Namespace) -> int:
     project, failed, costs, told = rebuild(root, how.set_aside), [], [], []
     settled = project.told
     due = to_check(project, view(project))
-    stopped = False
+    stopped, fresh_names = False, new_names(project, due)
     if how.only:
         name = decision(root, project, how.only)
         stopped = name in due and not how.yes and not agreed(estimate(project, {name: due[name]}))
@@ -294,7 +297,7 @@ def curate(root: Path, how: argparse.Namespace) -> int:
         print("No older decision is changed.")
     if costs:
         print(spent(total(costs)))
-    print("\n".join([*told_due(project, due), *told_unread(project), f"{PAGE} is written" + (f", but {len(due)} still to check." if due else ".")]))
+    print("\n".join([*fresh_names, *(f"To look at: {line}" for line in compare(project, view(project), due)), *told_due(project, due), *told_unread(project), f"{PAGE} and {HISTORY} are written" + (f", but {len(due)} still to check." if due else ".")]))
     return wrong
 
 

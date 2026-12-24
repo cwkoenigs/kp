@@ -13,10 +13,10 @@ import json
 import sys
 from pathlib import Path
 
-from .gather import PAGE, RECORDS, load, next_number
+from .gather import HISTORY, PAGE, RECORDS, load, next_number
 from .past import ask
 
-QUIET = (f":(exclude){PAGE}", f":(exclude){RECORDS}", ":(exclude)uv.lock")
+QUIET = (f":(exclude){PAGE}", f":(exclude){HISTORY}", f":(exclude){RECORDS}", ":(exclude)uv.lock")
 
 
 def since(root: Path) -> dict:

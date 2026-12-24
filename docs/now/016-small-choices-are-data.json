@@ -1,0 +1,26 @@
+{
+ "about": "written by kp, do not edit",
+ "key": "eb8d2fa3",
+ "line": "Small choices may be data: a `sets:` list of names and values in front matter instead of `## Decision`; code marks older values, architecture stays sentences.",
+ "changes": [
+  {
+   "old": "001",
+   "was": "37b7d07d",
+   "rest": "Every project says what is true now, in its own files. For every decision other than the first decisions that a new project gets from its template, the model notices what the decision changes, except where two decisions set the same name in their settings, and the code keeps the record. Wherever the model is asked, it only answers questions about one decision at a time. Code writes the marks, the records of the decisions the model was asked about, and the pages made from the marks and records, and can always make them again without a model. When a decision is undone, its marks go too. Except about a name that two decisions both set, a wrong answer is corrected in one small file, the record of that decision, and what the model did not notice is not on the page; there the page is as good as the model's answers.",
+   "line": "Every project says what is true now in its own files: the model notices changes, except between settings of the same name, and code keeps records, marks and pages.",
+   "open": ""
+  },
+  {
+   "old": "012",
+   "was": "812289e6",
+   "rest": "A decision says `kind: architecture` or `kind: choice` in its front matter, beside its status and its date. It is architecture when undoing it would mean rethinking the project, and then it is as long as it needs: context, options considered, consequences. Otherwise it is a choice. A choice written in sentences has the decision and one line of why. Architecture and a choice written in sentences have the same short section `## Decision`. `docs/now.md` lists architecture first. The forms for writing architecture and a choice in sentences are in `ds-skills`, once. Kind and date are not part of the words that are checked, so adding them costs nothing. kp never guesses a kind; it says how many decisions have none.",
+   "line": "Decisions are `kind: architecture` or `kind: choice` in front matter; architecture and choices in sentences have a section `## Decision`, and `docs/now.md` lists architecture first.",
+   "open": ""
+  }
+ ],
+ "after": null,
+ "answered": [],
+ "seen": "37b7d07d 586d29bb 6223d85f 69d1ddfe 7be90497 812289e6 a3808a6a a88b14d5 b2f90e1f bcf433ec c7296594 cd7dc5c7 dcf82567 f412475f",
+ "saw": "5654cd14",
+ "said": "fc86871a"
+}

@@ -1,11 +1,19 @@
 {
  "about": "written by kp, do not edit",
- "key": "7dacd7a5",
- "line": "A new project's first decisions count as checked: templates ship them accepted with \"by\": \"template\" records while a review fits that exact set; no model is asked.",
- "changes": [],
+ "key": "69d1ddfe",
+ "line": "A new project's first decisions count as checked through the template's records, without asking a model, only while a review of exactly that set fits.",
+ "changes": [
+  {
+   "old": "001",
+   "was": "6bc249a0",
+   "rest": "Every project says what is true now, in its own files. For every decision other than the first decisions that a new project gets from its template, the model notices what the decision changes, and the code keeps the record. Wherever the model is asked, it only answers questions about one decision at a time. Code writes the marks, the records of the decisions the model was asked about, and the pages made from the marks and records, and can always make them again without a model. When a decision is undone, its marks go too. A wrong answer is corrected in one small file, the record of that decision. What the model did not notice is not on the page; the page is as good as its answers.",
+   "line": "Every project says what is true now in its own files; beyond template decisions, the model notices changes, one decision at a time, and code keeps records.",
+   "open": ""
+  }
+ ],
  "after": null,
  "answered": [],
- "seen": "75ab0612 84d96c40 a6918468 b6c8a103",
- "saw": "8e76bf36",
- "said": "510dabc0"
+ "seen": "6223d85f 6bc249a0 b2f90e1f fd1413c8",
+ "saw": "2ffb17a4",
+ "said": "e5dc0e46"
 }

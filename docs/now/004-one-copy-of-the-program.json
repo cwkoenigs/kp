@@ -1,11 +1,11 @@
 {
  "about": "written by kp, do not edit",
- "key": "ffcac7c0",
- "line": "The program stays in one place; projects get only their type's files, decisions, `docs/now.md` and a pre-push hook that checks decisions, no program copy.",
+ "key": "b2f90e1f",
+ "line": "The program is installed once on each machine; projects get their type's files, decisions, pages, agent pointers and a pre-push hook, but no copy of it.",
  "changes": [],
  "after": null,
  "answered": [],
- "seen": "75ab0612 7dacd7a5 84d96c40 a6918468",
- "saw": "c7468e9e",
- "said": "996826be"
+ "seen": "6223d85f 6bc249a0 fd1413c8",
+ "saw": "86cf07c0",
+ "said": "e8908278"
 }

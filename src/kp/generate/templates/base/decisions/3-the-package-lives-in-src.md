@@ -1,17 +1,15 @@
 ---
 status: accepted
+kind: choice
+date: {{today}}
 ---
 
 # {{number}}. The package lives in src
 
-## Context
-
-Tests should run against the package as it is installed.
-
 ## Decision
 
-The importable package is in `src/{{pkg}}/`.
+The importable package is in `src/{{pkg}}/`, and its folder name is the import name.
 
-## Consequences
+## Why
 
-Its folder name is the import name.
+Tests then run against the package as it is installed.

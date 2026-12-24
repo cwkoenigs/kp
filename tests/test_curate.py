@@ -180,7 +180,7 @@ class Marks(Base):
     def test_an_author_who_names_a_change_that_was_not_found(self):
         self.add(1, PAY); self.go(1); self.add(2, "Pay in 45 days.", status="accepted\n\nSupersedes ADR-001"); self.go(2)
         self.assertIn("Its status says: Supersedes ADR-001", self.asked())
-        self.assertIn("ADR-002 says that it changes ADR-001, but the comparison found nothing.", self.page())
+        self.assertIn("ADR-002 says that it changes ADR-001, but the check found no change.", self.page())
 
 
 class Requests(Base):
@@ -386,7 +386,7 @@ class Branches(Base):
 
     def test_different_old_files(self):
         files = self.two(lambda: (self.add(3, "Pay in 45 days."), self.go(3, part(1, "Pay by card."))), lambda: (self.add(4, "Ship on Fridays."), self.go(4, part(2, "Ship by post."))))
-        self.assertEqual(files, ["docs/now.md"])
+        self.assertEqual(sorted(files), ["docs/history.md", "docs/now.md"])
         got = self.rebuild(); self.assertNotIn("<<<<", self.page())
         self.assertIn("(in part; changed by ADR-003)", self.page()); self.assertIn("(in part; changed by ADR-004)", self.page())
         self.assertEqual(got["to_check"], ["004-x.md"]); self.assertIn("ADR-004 has to be checked: it was never compared with ADR-003", self.page())
@@ -394,13 +394,13 @@ class Branches(Base):
 
     def test_the_same_number_on_both(self):
         files = self.two(lambda: (self.add("003-pay.md", "Pay in 45 days."), self.go("003-pay.md", part(1, "Pay by card."))), lambda: (self.add("003-ship.md", "Ship on Fridays."), self.go("003-ship.md", part(2, "Ship by post."))))
-        self.assertEqual(files, ["docs/now.md"])
+        self.assertEqual(sorted(files), ["docs/history.md", "docs/now.md"])
         self.rebuild(); self.assertIn("2 files have the number 003", self.page()); self.assertIn("Changed in part by ADR-003-ship", self.adr(2))
         self.file("003-ship.md").rename(self.file("004-ship.md")); self.rebuild(); self.assertNotIn("have the number", self.page()); self.assertIn("Changed in part by ADR-004.", self.adr(2))
 
     def test_the_same_old_file_on_both(self):
         files = self.two(lambda: (self.add(3, "Pay in 45 days."), self.go(3, part(1, "Pay by card."))), lambda: (self.add(4, "Pay by bank."), self.go(4, part(1, "Pay in 30 days."))))
-        self.assertEqual(set(files), {"docs/now.md", "docs/adr/001-x.md"})
+        self.assertEqual(set(files), {"docs/history.md", "docs/now.md", "docs/adr/001-x.md"})
         got = self.rebuild(); self.assertNotIn("<<<<", self.adr(1)); self.assertEqual(got["to_check"], ["004-x.md"])
         self.go(4, whole(1)); self.assertIn("Pay by card.", self.asked()); self.assertNotIn("To look at", self.page()); self.assertIn("Replaced by ADR-003 and ADR-004", self.adr(1))
 
@@ -604,7 +604,7 @@ class ByHand(Base):
 
     def test_a_fact_in_a_page_with_a_conflict(self):
         def page(): self.edit(self.at / "docs/now.md", "- 003", "- The key rotates on Monday.\n- 003")
-        files = self.fork(lambda: (self.add(4, "Cake."), self.go(4)), lambda: (self.add(5, "Milk."), self.go(5), page())); self.assertEqual(files, ["docs/now.md"]); self.stops("The key rotates on Monday.")
+        files = self.fork(lambda: (self.add(4, "Cake."), self.go(4)), lambda: (self.add(5, "Milk."), self.go(5), page())); self.assertEqual(sorted(files), ["docs/history.md", "docs/now.md"]); self.stops("The key rotates on Monday.")
 
     def test_a_page_that_git_merged_in_parts(self):
         self.fork(lambda: (self.add(4, "Pay cash."), self.go(4, whole(2))), lambda: (self.add(5, "Milk."), self.go(5), self.add(6, "Maybe.", status="proposed"), self.rebuild()))
@@ -631,7 +631,7 @@ class ByHand(Base):
         done = self.plain(); self.assertEqual((done.returncode, self.calls()), (1, calls), done.stderr); self.assertIn("or by an older kp", self.page()); self.assertEqual(self.plain("--yes").returncode, 0); self.assertEqual(self.check()[0], 0)
 
     def test_a_project_of_a_newer_version(self):
-        text = self.page(); (self.at / "docs/now.md").write_text(text.replace("<!-- seal 2", "<!-- seal 3")); was = self.all_files()
+        text = self.page(); (self.at / "docs/now.md").write_text(text.replace("<!-- seal 3", "<!-- seal 4")); was = self.all_files()
         for how in ("--check", "--yes"):
             done = self.plain(how); self.assertEqual((done.returncode, self.all_files()), (2, was)); self.assertIn("newer kp than yours", done.stderr); self.assertIn("pull. Then", done.stderr)
 
@@ -654,7 +654,7 @@ class ByHand(Base):
         (self.at / "a.py").write_text("1"); self.commit("add a"); (self.at / "a.py").write_text("2"); (self.at / "b c.py").write_text("3"); was, calls = self.all_files(), self.calls()
         got = json.loads(main("--json")); self.assertEqual((got["files"], got["new"], len(got["commits"]), got["next"]), (["A a.py"], ["b c.py"], 1, 4)); self.assertEqual((self.all_files(), self.calls()), (was, calls))
         self.add(4, "Cake."); self.go(4); self.commit("decide"); self.assertEqual(json.loads(main("--json"))["files"], [])
-        (self.at / "docs/now.md").write_text(self.page().replace("<!-- seal 2", "<!-- seal 3")); main(ok=2)
+        (self.at / "docs/now.md").write_text(self.page().replace("<!-- seal 3", "<!-- seal 4")); main(ok=2)
 
 
 class Cost(Base):
@@ -741,6 +741,181 @@ class Anything(Base):
                 self.add(20, "Last."); command.rebuild(self.at); self.assertEqual(list((self.at / "docs/now").glob("*.json")), [])
             finally:
                 model.ask = was
+
+
+class Kinds(Base):
+    """Two kinds, dates, and the page with every decision so far."""
+
+    def git(self, *words, on="2026-02-03"):
+        day = f"{on}T12:00:00"
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", self.at, *words], check=True, capture_output=True, text=True, env={**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_DATE": day, "GIT_COMMITTER_DATE": day}).stdout
+
+    def head(self, n, *lines):
+        self.file(n).write_text("\n".join(["---", *lines, "---", ""]) + self.adr(n))
+
+    def commit(self, on="2026-02-03"):
+        self.git("init", "-q"); self.git("add", "-A"); self.git("commit", "-qm", "x", on=on)
+
+    def past(self):
+        return (self.at / "docs/history.md").read_text()
+
+    def row(self, n):
+        return [c.strip() for c in next(line for line in self.past().splitlines() if line.startswith(f"| {n:03d} ")).split(" | ")]
+
+    def fine(self):
+        done = self.run_it("--check"); self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_kind_and_date_ask_nothing_and_sort_the_page(self):
+        for n in (1, 2, 3):
+            self.add(n, f"Tea {n}."); self.go(n)
+        self.assertIn("## No kind given: 3\n\n- 001", self.page()); calls = self.calls()
+        self.head(1, "kind: choice", "date: 2025-01-02"); self.head(3, "Kind: 'Architecture'  # hard to undo", "date: 2025-03-04T10:00:00Z"); self.assertEqual(self.plain().returncode, 0); self.assertEqual(self.calls(), calls); self.fine()
+        page = self.page(); places = [page.index(x) for x in ("## Architecture", "- 003", "## Choices", "- 001", "## No kind given: 1", "- 002")]; self.assertEqual(places, sorted(places)); self.assertNotIn("To look at", page)
+        self.assertEqual((self.row(1)[1], self.row(1)[3], self.row(3)[1], self.row(3)[3], self.row(2)[3]), ("2025-01-02", "choice", "2025-03-04", "architecture", "-"))
+
+    def test_a_kind_or_a_date_that_nobody_understands_is_named(self):
+        self.add(1, "Tea."); self.head(1, "kind: tool", "date: 2026-13-45"); self.go(1); self.assertIn('its kind "tool" is neither', self.page()); self.assertIn('its date "2026-13-45" is no day', self.page()); self.assertIn("No kind given: 1", self.page())
+
+    def test_the_whole_of_a_long_one_is_sent(self):
+        """A change that stands only deep in the reasoning, on either side."""
+        long = lambda n, deep: f"---\nstatus: accepted\nkind: architecture\n---\n\n# {n}. T{n}\n\n## Context\n\n" + "Much happened before. " * 400 + f"\n\n### Then\n\n{deep}\n\n## Options considered\n\n1. **Tea** (chosen).\n2. **Milk.** Lost: it turns.\n\n## Decision\n\nD{n}.\n\n## Consequences\n\n- **More.** The key rotates {n} times.\n"
+        self.file(1).write_text(long(1, "The cellar opens at nine.")); self.go(1); self.file(2).write_text(long(2, "Nobody uses the cellar any more.")); self.go(2, part("001", "D1."))
+        for words in ("The cellar opens at nine.", "Nobody uses the cellar any more.", "Lost: it turns.", "The key rotates 1 times.", "The key rotates 2 times."):
+            self.assertIn(words, self.asked())
+
+    def test_what_became_of_each(self):
+        for n in range(1, 5):
+            self.add(n, f"Tea {n}.", title="Tea | [milk](x)" if n == 1 else None)
+        self.go(1); self.go(2); self.go(3, whole("001"), part("002", "Tea.")); self.go(4); self.add(5, "Beer.", status="proposed"); self.add(6, "Wine.", status="rejected"); self.add(7, "Rum.", status="superseded by ADR-004"); self.add(8, "Gin."); self.rebuild()
+        self.assertEqual([self.row(n)[-1].rstrip(" |") for n in range(1, 9)], ["replaced by ADR-003", "holds in part, changed by ADR-003", "holds", "holds", "proposed", "rejected", "superseded by ADR-004", "holds, not checked yet"]); self.assertNotIn("001 ", self.page().split("## To look at")[0].replace("ADR-001", ""))
+        self.go(8); self.fine(); was = self.all_files(); self.rebuild(); self.assertEqual(self.all_files(), was)
+
+    def test_a_date_comes_from_the_file_then_from_git_and_stays(self):
+        self.add(1, "Tea."); self.go(1); (self.at / "docs/history.md").unlink(); (self.at / "docs/now.md").unlink(); self.commit("2026-02-03")
+        self.file(2).write_text("# 2. T2\n\n## Status\n\naccepted\n\n## Date\n\n2025-11-29\n\n## Decision\n\nMilk.\n\n## Review Date\n\n2027-01-01\n"); self.go(2)
+        self.assertEqual((self.row(1)[1], self.row(2)[1]), ("2026-02-03", "2025-11-29")); self.commit("2026-04-05"); self.fine()
+        self.git("mv", "docs/adr/001-x.md", "docs/adr/001-tea.md"); self.rebuild(); self.assertEqual(self.row(1)[1], "2026-02-03"); self.assertEqual(self.past().count("| T1") + self.past().count("[T1]"), 1); self.assertNotIn("deleted", self.past())
+        self.git("add", "-A"); self.git("commit", "-qm", "y", on="2026-05-06"); here = self.at; page = here / "docs/history.md"                      # and where Git knows less, the page still says it
+        def shallow(name):
+            self.at = here; far = self.top / name; subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{here}", far], check=True, capture_output=True); self.at = far
+        shallow("a"); self.fine(); (self.at / "docs/history.md").unlink(); self.rebuild(); self.assertEqual(self.row(1)[1], "2026-02-03")
+        page.unlink(); self.at = here; self.git("add", "-A"); self.git("commit", "-qm", "z"); shallow("b"); self.rebuild(); self.assertEqual(self.row(1)[1], "unknown")
+
+    def test_a_new_one_has_the_day_of_its_first_curate(self):
+        self.add(1, "Tea."); self.go(1); day = self.row(1)[1]; self.assertRegex(day, r"^20\d\d-\d\d-\d\d$"); self.commit("2031-01-01"); self.fine(); self.rebuild(); self.assertEqual(self.row(1)[1], day)
+
+    def test_a_deleted_one_keeps_its_line_when_it_was_committed(self):
+        for n in (1, 2):
+            self.add(n, f"Tea {n}."); self.go(n)
+        self.commit(); self.add(3, "Milk."); self.go(3); self.file(3).unlink(); self.rebuild(); self.assertNotIn("T3", self.past()); self.fine()
+        self.file(1).unlink(); self.assertEqual(self.run_it("--check").returncode, 1); self.rebuild(); self.assertIn("| T1 (`001-x.md`) | - | - | deleted |", self.past()); self.fine(); self.commit("2026-03-03"); self.fine(); self.rebuild(); self.fine()
+        self.git("checkout", "-q", "HEAD~1", "--", "docs/adr"); self.rebuild(); self.assertNotIn("deleted", self.past()); self.assertIn("[T1]", self.past())
+
+    def test_a_push_sees_the_page_too(self):
+        self.add(1, "Tea."); self.go(1); self.commit(); check = lambda: subprocess.run([sys.executable, RUN, "--pushed"], cwd=self.at, input=f"refs/heads/main {self.git('rev-parse', 'HEAD').strip()} refs/heads/main {'0' * 40}\n", capture_output=True, text=True)
+        self.assertEqual(check().returncode, 0, check().stderr); (self.at / "docs/history.md").unlink(); self.commit(); self.assertEqual(check().returncode, 1); self.assertIn("docs/history.md", check().stderr)
+
+    def test_words_in_the_page_by_hand_are_kept(self):
+        self.add(1, "Tea."); self.go(1); self.commit(); file = self.at / "docs/history.md"; file.write_text(self.past().replace("| holds |", "| holds, says Kim |") + "We chose tea in the cellar.\n"); was = self.all_files()
+        done = self.run_it("--rebuild"); self.assertEqual(done.returncode, 2); self.assertIn("We chose tea in the cellar.", done.stderr); self.assertIn("says Kim", done.stderr); self.assertEqual(self.all_files(), was)
+        self.assertEqual(self.run_it("--rebuild", "--set-aside").returncode, 0); self.assertIn("in the cellar", (self.at / "docs/set-aside.md").read_text()); self.assertNotIn("Kim", self.past()); self.assertEqual(self.row(1)[1], self.row(1)[1]); self.fine()
+
+    def test_what_an_author_says_is_compared_and_never_believed(self):
+        self.add(1, "Tea."); self.go(1); self.add(2, "Milk."); self.go(2); self.add(3, "No tea."); plain = adr.read_adr(self.file(3), self.adr(3)).key
+        self.head(3, "kind: choice", "changes: [2]"); self.assertEqual(adr.read_adr(self.file(3), self.adr(3)).key, plain)
+        self.rebuild(); self.assertIn("ADR-003 has to be checked", self.page()); self.assertIn("It changes ADR-002 (declared, not checked).", self.page()); self.assertEqual(self.row(3)[4], "ADR-002 (declared, not checked)")
+        self.assertIn("- 002 line of 2\n", self.page()); self.assertNotIn("<!-- now:", self.adr(2)); self.assertEqual(self.run_it("--check").returncode, 1)          # it is no mark, and still due
+        self.go(3, whole("001")); self.assertNotIn("changes", self.asked().split("T3")[1]); self.assertNotIn("declared", self.page())
+        self.assertIn("- ADR-003 says that it changes ADR-002, but the check found no change.\n", self.page()); self.assertIn("- ADR-003 also changes ADR-001, as the check found.", self.page())
+        self.assertEqual((self.row(3)[4], self.row(1)[-1], self.row(2)[-1]), ("ADR-001", "replaced by ADR-003 |", "holds |")); calls = self.calls(); self.assertIn("To look at: ADR-003 says", subprocess.run([sys.executable, RUN, self.at, "--check"], capture_output=True, text=True).stdout)
+        self.file(3).write_text(self.adr(3).replace("changes: [2]", "changes: [1]")); self.assertEqual(self.plain().returncode, 0); self.assertNotIn("To look at", self.page()); self.assertEqual(self.calls(), calls); self.fine()
+
+    def test_the_request_is_the_same_with_and_without_it(self):
+        self.add(1, "Tea."); self.go(1); self.add(2, "Milk."); self.go(2); was = (self.top / "asked").read_bytes(); self.at = self.top / "q"; (self.at / "docs/adr").mkdir(parents=True)
+        self.add(1, "Tea."); self.go(1); self.add(2, "Milk."); self.head(2, "kind: architecture", "date: 2026-01-02", "changes: [1]"); self.go(2); self.assertEqual((self.top / "asked").read_bytes(), was)
+
+    def test_a_number_that_cannot_be_right_is_named(self):
+        for n in (1, 2, 3):
+            self.add(n, f"Tea {n}."); self.go(n)
+        self.head(2, "changes: [9, 3, 2]"); self.rebuild(); page = self.page()
+        for number, why in (("009", "there is no decision with that number"), ("003", "it is no older decision"), ("002", "it is no older decision")): self.assertIn(f"ADR-002 says that it changes ADR-{number}, but {why}.", page)
+        self.head(1, "changes: soon"); self.rebuild(); self.assertIn('ADR-001: its changes "soon" are no list of numbers', self.page())
+
+    def test_only_who_uses_the_line_hears_that_it_is_short(self):
+        self.add(1, "Tea."); self.go(1); self.add(2, "No tea."); self.go(2, whole("001")); self.assertNotIn("To look at", self.page())
+        self.head(2, "changes: []"); self.rebuild(); self.assertIn("ADR-002 also changes ADR-001", self.page())
+
+    def test_a_proposed_one_says_what_it_would_change(self):
+        self.add(1, "Tea."); self.go(1); self.add(2, "Milk.", status="proposed"); self.head(2, "changes: 1"); self.rebuild()
+        self.assertIn("- 002 T2; changes ADR-001 (declared, not checked)", self.page()); self.assertEqual(self.row(2)[4], "ADR-001 (declared, not checked)"); self.assertEqual(self.row(1)[-1], "holds |"); self.fine()
+
+    def test_every_way_to_write_the_list(self):
+        for text, want in (("[6, 8]", [6, 8]), ("[]", []), ("", []), ("6", [6]), ("[ADR-006, '008']  # two", [6, 8]), ("\n  - 6\n- ADR-8-tea", [6, 8]), ("none", []), ("[006-pay-later]", [6])):
+            self.assertEqual(adr.named(f"---\nstatus: accepted\nchanges: {text}\ndate: 2026-01-02\n---\n"), (want, []), text)
+        for text in ("[6,", "6-8", "[six]", "[[6]]"): self.assertTrue(adr.named(f"---\nchanges: {text}\n---\n")[1], text)
+        self.assertEqual(adr.named("---\nstatus: accepted\n---\n"), (None, []))
+
+    def test_no_request_fills_a_cache(self):
+        (self.bin / "claude").write_text(f"#!/bin/sh\ncat > /dev/null\necho \"$DISABLE_PROMPT_CACHING\" > {self.top}/cache\ncat {self.top}/answer\n"); self.add(1, "Tea."); self.go(1); self.assertEqual((self.top / "cache").read_text(), "1\n")
+
+    def data(self, n, sets, *more, words="", title=None, status="accepted"):
+        self.file(n).write_text("\n".join(["---", f"status: {status}", "kind: choice", *more, "sets:", *(f"  {k}: {v}" for k, v in sets.items()), "---", "", f"# {n}. {title or f'T{n}'}", "", *(["## Decision", "", words, ""] if words else []), "## Why", "", "Kim said so.", ""]))
+
+    def settings(self, *more):
+        done = subprocess.run([sys.executable, ROOT / "main", "settings", self.at, *more], capture_output=True, text=True); self.assertEqual(done.returncode, 0, done.stderr); return done.stdout
+
+    def test_a_setting_that_is_set_again_changes_that_name_alone(self):
+        self.data(1, {"tables": "pandas", "charts": "matplotlib"}); self.go(1, line="something else"); self.assertIn("- 001 tables = pandas, charts = matplotlib\n", self.page())
+        self.data(2, {"tables": "polars"}); self.rebuild(); self.assertIn("- 001 charts = matplotlib (in part; changed by ADR-002)", self.page())              # before any model was asked
+        self.assertIn("ADR-002 sets tables to polars, and ADR-001 to pandas. Nobody compared the two yet; the later one counts.", self.page())
+        self.go(2, part("001", "Charts are drawn with matplotlib.")); self.assertIn("decision: The setting tables is pandas.\ndecision: The setting charts is matplotlib.\nwhy: Kim said so.", self.asked())
+        self.assertIn("This still holds: The setting charts is matplotlib.", self.adr(1)); self.assertNotIn("To look at", self.page()); self.fine()
+        self.data(3, {"charts": "plotly"}); self.go(3, whole("001")); self.assertIn("what is left of it: The setting charts is matplotlib.", self.asked()); self.assertIn("**Replaced by ADR-002 and ADR-003.**", self.adr(1)); self.assertNotIn("- 001", self.page()); self.fine()
+        self.assertEqual(self.settings(), "charts  plotly  (ADR-003)\ntables  polars  (ADR-002)\n"); self.assertEqual(json.loads(self.settings("--json"))[0]["decision"], "003-x.md")
+
+    def test_the_values_win_over_the_model(self):
+        self.data(1, {"tables": "pandas", "charts": "matplotlib"}); self.go(1); self.data(2, {"tables": "polars", "charts": "Matplotlib"})
+        self.go(2); self.assertIn("- 001 charts = matplotlib (in part", self.page()); self.assertIn("- ADR-002 and ADR-001 both set tables, to different values, but the check did not say so. The later one counts.", self.page()); self.fine()
+        self.go(2); self.setUp(); self.data(1, {"tables": "pandas"}); self.go(1); self.data(2, {"tables": "pandas"}); self.go(2, whole("001"))
+        self.assertIn("- 001 tables = pandas\n", self.page()); self.assertNotIn("<!-- now:", self.adr(1)); self.assertIn("both set tables, to the same value, but the check says that the older one no longer holds. It holds.", self.page()); self.fine()
+
+    def test_a_clash_that_no_name_shows_is_the_models(self):
+        self.data(1, {"tables": "pandas", "charts": "matplotlib"}); self.go(1); self.add(2, "Charts are drawn in the browser with D3."); self.go(2, part("001", "Tables are pandas.", "Tables: pandas."))
+        self.assertIn("- 001 Tables: pandas. (in part; changed by ADR-002)", self.page()); self.assertEqual(self.settings(), "tables  pandas  (ADR-001)\n"); self.assertNotIn("To look at", self.page())
+        self.data(3, {"tables": "polars"}); self.go(3, whole("001")); self.assertIn("**Replaced by", self.adr(1)); self.fine()
+
+    def test_settings_beside_sentences(self):
+        self.data(1, {"environment": "uv", "python": '"3.12"  # for now'}, words="Both files are committed. Add a package with uv add."); self.go(1, line="uv, both files committed."); self.assertIn("- 001 uv, both files committed.\n", self.page())
+        self.data(2, {"python": "3.13"}); self.rebuild(); self.assertIn("This still holds: The setting environment is uv. Both files are committed. Add a package with uv add.", self.adr(1))
+        self.go(2, part("001", "The environment is uv. Both files are committed. Add a package with uv add.", "environment uv, both files.")); self.assertIn("- 001 environment uv, both files. (in part", self.page()); self.assertNotIn("To look at", self.page()); self.fine()
+        (self.at / "docs/now/002-x.json").unlink(); self.go(2, part("001", "It is uv on 3.12. Both files are committed.")); self.assertIn("- 001 environment = uv; Both files are committed. (in part", self.page()); self.assertIn("both set python, to different values", self.page())
+
+    def test_settings_are_words_and_ask_once(self):
+        self.data(1, {"tables": "pandas"}); self.go(1); calls = self.calls(); self.data(1, {"tables": "polars"}); self.assertEqual(self.run_it("--check").returncode, 1); self.go(1); self.assertEqual(self.calls(), calls + 1); self.fine()
+        self.data(2, {"tables": "duckdb"}, status="proposed"); self.rebuild(); self.assertIn("- 001 tables = polars\n", self.page()); self.assertNotIn("duckdb", self.settings())
+
+    def test_a_setting_that_is_no_flat_name_with_a_plain_value(self):
+        for lines in ("sets: {tables: pandas}", "sets:\n  Tables: pandas", "sets:\n  tables:\n    small: pandas", "sets:\n  tables: [a, b]", "sets:\n  tables:", "sets:\n  - tables", "sets:\n  tables: a\n  tables: b", "sets:\n  data frames: a", "sets:\n  a: b: c"):
+            with self.subTest(lines):
+                self.file(1).write_text(f"---\nstatus: accepted\nkind: choice\n{lines}\n---\n\n# 1. T\n\n## Why\n\nX.\n"); done = self.plain("--check"); self.assertEqual(done.returncode, 2, done.stdout); self.assertIn("001-x.md", done.stderr); self.assertIn("tables: pandas", done.stderr)
+        self.file(1).write_text("---\nstatus: accepted\nkind: architecture\nsets:\n  a: b\n---\n\n# 1. T\n"); self.assertIn("belong in a decision of the kind choice", self.plain("--check").stderr)
+
+    def test_two_branches_set_one_name(self):
+        self.add(1, "Tea."); self.go(1); self.commit(); main = self.git("branch", "--show-current").strip()
+        self.git("checkout", "-qb", "b"); self.data(2, {"tables": "pandas"}); self.go(2); self.commit(); self.git("checkout", "-q", main); self.data(3, {"tables": "polars"}); self.go(3); self.commit()
+        subprocess.run(["git", "-C", self.at, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "-q", "b"], capture_output=True); self.rebuild()
+        self.assertIn("ADR-003 sets tables to polars, and ADR-002 to pandas. They came from two branches, and the later one counts.", self.page()); self.assertEqual(self.settings(), "tables  polars  (ADR-003)\n")
+        self.file(3).write_text(self.adr(3).replace("sets:", "changes: [2]\nsets:")); self.rebuild(); self.assertNotIn("To look at", self.page()); self.fine()
+
+    def test_a_new_name_is_mentioned_and_stops_nothing(self):
+        self.data(1, {"tables": "pandas"}); see = lambda: subprocess.run([sys.executable, RUN, self.at, "--dry-run"], capture_output=True, text=True).stdout; self.assertIn(f"New name in ADR-001: tables. The names in use: {NAME} settings", see()); self.go(1)
+        self.data(2, {"tables": "polars", "dataframes": "polars"}); self.assertIn("New name in ADR-002: dataframes.", see()); self.assertNotIn("New name in ADR-002: tables", see())
+
+    def test_two_branches_meet(self):
+        self.add(1, "Tea."); self.go(1); self.commit(); main = self.git("branch", "--show-current").strip()
+        self.git("checkout", "-qb", "b"); self.add(2, "Milk."); self.go(2); self.commit(); self.git("checkout", "-q", main); self.add("003-y.md", "Rum."); self.go("003-y.md"); self.commit()
+        with self.assertRaises(subprocess.CalledProcessError): self.git("merge", "b")
+        self.rebuild(); self.assertEqual([self.row(n)[0] for n in (1, 2, 3)], ["| 001", "| 002", "| 003"]); self.assertNotIn("<<<", self.past()); self.assertNotIn("deleted", self.past())
 
 
 if __name__ == "__main__":

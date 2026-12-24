@@ -13,11 +13,13 @@ from .. import NAME
 from .adr import CONFLICT, I, M, S, Adr, half_marked, merged, order_of, read_adr, short_hash, without_block
 from .past import sides
 from ..version import update
+from . import settings
 from .seal import FIELDS, newer, said, saw, stamped
 
 FOLDERS = ("docs/adr", "docs/adrs", "docs/decisions", "doc/adr")
 RECORDS = "docs/now"
 PAGE = "docs/now.md"
+HISTORY = "docs/history.md"
 TEXTS = (".md", ".markdown", ".mdx", ".txt", ".rst")
 BACKGROUND = r"\b(header|options?|alternatives?|considered|pros|references?|links?|more info\w*|title|context|problem|background|drivers?|history|notes?)\b"
 DECIDES = r"^\W*(?:the )?(?:decision|chosen|selected)\b(?!.*(?:driver|context|history|maker))|\boutcome\b"
@@ -80,6 +82,7 @@ def load(root: Path) -> Project:
     for adr in sorted(adrs, key=lambda a: a.order):
         adr.label = adr.name if used[adr.order[0]] > 1 else f"{adr.order[0]:03d}"
         project.adrs[adr.name] = adr
+        project.notes += [f"ADR-{adr.label}: {what}." for what in adr.odd]
         if adr.status == "unknown":
             project.notes.append(f"ADR-{adr.label} is not counted: its status \"{adr.says_status[:80]}\" was not understood.")
             project.unread[adr.file] = f"its status \"{adr.says_status[:80]}\" is not accepted, proposed, rejected or superseded"
@@ -214,6 +217,7 @@ class State:
     line: str
     by: tuple = ()                                           # the names of those that changed it so far
     order: tuple = (0, "")                                   # of the last one
+    sets: dict = field(default_factory=dict)                 # its settings that hold
 
 
 @dataclass
@@ -236,6 +240,7 @@ class View:
 
     chains: dict = field(default_factory=dict)               # name -> its States, the first being the whole file
     questions: list = field(default_factory=list)
+    odd: list = field(default_factory=list)                  # (later, older, setting): where the values say one thing and the model another
     stale: dict = field(default_factory=dict)                # name -> the names whose rest it worked out from words that are gone
 
     def now(self, name: str) -> State:
@@ -257,6 +262,8 @@ def own_line(adr: Adr) -> str:
     """A line for a decision that no model has read yet: its title and first sentence."""
     decides = [s for part, s in adr.said if re.search(DECIDES, part)] or [s for part, s in adr.said if not re.search(BACKGROUND, part)]
     line = " ".join(f"{adr.title}: {decides[0]}".split()) if decides else adr.title
+    if adr.sets:
+        line = "; ".join([settings.line(adr.sets), *settings.words(adr)[:1]])
     return line if len(line) <= 220 else line[:220].rsplit(" ", 1)[0] + " …"
 
 
@@ -267,15 +274,21 @@ def view(project: Project) -> View:
         if adr.status not in ("accepted", "ended"):
             continue
         record = project.records.get(name, {}) if project.fresh(name) else {}
-        chain = seen.chains[name] = [State(adr.key, None, record.get("line") or own_line(adr))]
+        chain = seen.chains[name] = [State(adr.key, None, own_line(adr) if adr.sets and not settings.words(adr) else record.get("line") or own_line(adr), sets=adr.sets)]
         later = [n for n in project.later(name) if n in seen.chains]
         after = record.get("after")
 
-        def change(edit: dict, by: list, order: tuple) -> None:
-            """Add what one change leaves."""
-            rest = edit["rest"]
-            chain.append(State(short_hash(f"{adr.title}\nleft: {rest}"), rest, edit["line"] or rest[:220], tuple(dict.fromkeys([*chain[-1].by, *by])), order))
-            if edit["open"]:
+        def change(edit: dict | None, by: list, order: tuple, other: Adr | None = None) -> None:
+            """Add what one change leaves. No edit: the model found none or was not asked, and the settings differ all the same."""
+            rest, line, sets = (edit["rest"], edit["line"], {}) if edit else (None, "", {})
+            if chain[-1].sets:
+                was = chain[-1]
+                rest, line, sets, odd = settings.left(adr, was, edit, other)
+                seen.odd += [(by[-1], name, k) for k in odd]
+                if sets == was.sets and rest == (settings.spoken(was.sets) if was.rest is None and not settings.words(adr) else was.rest):
+                    return                                   # the same values again
+            chain.append(State(short_hash(f"{adr.title}\nleft: {rest}"), rest, line or rest[:220], tuple(dict.fromkeys([*chain[-1].by, *by])), order, sets))
+            if edit and edit["open"]:
                 found.append(Question(edit["open"], by[-1], name))
 
         def came_late() -> None:
@@ -286,14 +299,19 @@ def view(project: Project) -> View:
 
         came_late()
         for n in later:
+            other, done = project.adrs[n], False
             for edit in project.records[n]["changes"] if project.counts(n) else []:
                 if not seen.knows(name, edit["was"]) or chain[-1].rest == "":
                     continue
                 if edit["was"] == chain[-1].key or not edit["rest"]:
-                    change(edit, [n], project.adrs[n].order)
+                    change(edit, [n], other.order, other)
+                    done = True
                     came_late()
                 else:                                        # another change came in between, as when two branches meet
                     seen.stale.setdefault(n, []).append(name)
+            if not done and settings.clash(chain[-1].sets, other.sets):
+                change(None, [n], other.order, other)
+                came_late()
     seen.questions = [q for q in found if project.adrs[q.of].status == "accepted"][::-1]
     return seen
 

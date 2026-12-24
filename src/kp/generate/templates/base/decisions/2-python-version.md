@@ -1,17 +1,13 @@
 ---
 status: accepted
+kind: choice
+date: {{today}}
+sets:
+  python: "{{python_minor}}"
 ---
 
 # {{number}}. Python {{python_minor}}
 
-## Context
+## Why
 
 One version keeps every machine alike.
-
-## Decision
-
-The project runs on Python {{python_minor}} only.
-
-## Consequences
-
-Moving to another version is a new decision.

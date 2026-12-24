@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 from ..curate.command import rebuild
-from ..curate.gather import FOLDERS, load, view, write
+from ..curate.gather import FOLDERS, load, own_line, view, write
 from ..curate.notice import keep
 
 FOLDER = FOLDERS[0]
@@ -35,7 +35,7 @@ def decided(texts: list[tuple[str, str]], reviews: list[dict]) -> dict[str, str]
         for (name, adr), review in zip(project.adrs.items(), reviews):
             if not review:
                 continue
-            line = next(s for part, s in adr.said if part == "decision")
+            line = own_line(adr) if adr.sets else next(s for part, s in adr.said if part == "decision")
             older = sorted(keys[n] for n, a in project.adrs.items() if a.order < adr.order)
             keep(project, name, {"key": adr.key, "line": line, "changes": [], "after": None, "answered": [], "seen": " ".join(older), "by": "template",
                                  "review": f"{review['by']}, {review['on']}: {review['how']}"})

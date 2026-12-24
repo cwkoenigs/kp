@@ -11,7 +11,8 @@ from pathlib import Path
 
 from .. import NAME
 from .adr import blocks
-from .gather import PAGE, RECORDS, Project, as_record, load, next_number, view, write, written_in
+from .gather import HISTORY, PAGE, RECORDS, Project, as_record, load, next_number, view, write, written_in
+from .history import history
 from .list import page
 from .mark import marked
 from .notice import to_check
@@ -24,13 +25,13 @@ HEAD = f"""# Set aside
 
 Somebody wrote this by hand in files that {NAME} makes again and again. Nothing reads it here. Move what is true to a decision in the folder of the ADRs, then delete this file.
 """
-OURS = rf"{SEAL}|<{{7}}.*|\|{{7}}.*|={{7}}|>{{7}}.*|# What is decided now|## (?:Not decided|Only proposed, not agreed|To look at)|One line for each decision that holds\. .*"
+OURS = rf"{SEAL}|<{{7}}.*|\|{{7}}.*|={{7}}|>{{7}}.*|# What is decided now|# Every decision so far|What holds today is in now\.md\. .*|\| No\. \|.*|## (?:Architecture|Choices|No kind given: \d+|Not decided|Only proposed, not agreed|To look at)|One line for each decision that holds\. .*"
 
 
 def should(project: Project) -> dict[Path, str]:
     """Every file that follows from the decisions and the records, as it should be."""
     seen = view(project)
-    return {**marked(project, seen), project.root / PAGE: page(project, seen)}
+    return {**marked(project, seen), project.root / PAGE: page(project, seen), project.root / HISTORY: history(project, seen)}
 
 
 def could_be(project: Project) -> list[dict[Path, str]]:

@@ -1,0 +1,54 @@
+{
+ "a-handwriting": {
+  "changes": {
+   "5": "part"
+  },
+  "rejected": [
+   4
+  ]
+ },
+ "b-what-is-shown": {
+  "changes": {
+   "6": null
+  },
+  "rejected": []
+ },
+ "c-colour": {
+  "changes": {
+   "1": null,
+   "2": "part"
+  },
+  "rejected": [
+   2
+  ]
+ },
+ "d-addresses": {
+  "changes": {},
+  "rejected": [
+   3
+  ]
+ },
+ "e-tape": {
+  "changes": {
+   "8": "part"
+  },
+  "rejected": [
+   4
+  ]
+ },
+ "f-search": {
+  "changes": {
+   "7": "part",
+   "12": "part"
+  },
+  "rejected": []
+ },
+ "g-parishes": {
+  "changes": {
+   "9": "part"
+  },
+  "rejected": [
+   10
+  ]
+ }
+}
