@@ -95,8 +95,8 @@ def left(adr, state, edit: dict | None, other) -> tuple[str | None, str, dict, l
         return edit["rest"], edit["line"], sets, odd
     if not words(adr) and state.rest in (None, spoken(state.sets)):
         return spoken(sets), line(sets), sets, odd
-    from .adr import sentences
-    base = sentences(edit["rest"] if edit else state.rest if state.rest is not None else " ".join(words(adr)))
+    text = [edit["rest"]] if edit else [state.rest] if state.rest is not None else words(adr)
+    base = [s for one in text for s in re.split(r"(?<=[.!?])\s+(?=[A-Z`\"'])", one) if s]         # also after "3.12.", so that no more goes than has to
     gone = [v for k, v in state.sets.items() if k not in sets]
     rest = [s for s in base if not any(in_text(v, s) for v in gone)]
     missing = {k: v for k, v in sets.items() if not any(in_text(v, s) and in_text(k.split("-")[0], s) for s in rest)}
