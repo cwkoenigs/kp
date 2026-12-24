@@ -2,13 +2,15 @@
 status: accepted
 kind: choice
 date: {{today}}
+sets:
+  environment: uv
 ---
 
 # {{number}}. uv manages the environment
 
 ## Decision
 
-uv makes the environment from `pyproject.toml` and `uv.lock`, and both files are committed. Add a package with `uv add`, not with pip.
+`pyproject.toml` and `uv.lock` are both committed. Add a package with `uv add`, not with pip.
 
 ## Why
 

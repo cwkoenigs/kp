@@ -858,6 +858,59 @@ class Kinds(Base):
     def test_no_request_fills_a_cache(self):
         (self.bin / "claude").write_text(f"#!/bin/sh\ncat > /dev/null\necho \"$DISABLE_PROMPT_CACHING\" > {self.top}/cache\ncat {self.top}/answer\n"); self.add(1, "Tea."); self.go(1); self.assertEqual((self.top / "cache").read_text(), "1\n")
 
+    def data(self, n, sets, *more, words="", title=None, status="accepted"):
+        self.file(n).write_text("\n".join(["---", f"status: {status}", "kind: choice", *more, "sets:", *(f"  {k}: {v}" for k, v in sets.items()), "---", "", f"# {n}. {title or f'T{n}'}", "", *(["## Decision", "", words, ""] if words else []), "## Why", "", "Kim said so.", ""]))
+
+    def settings(self, *more):
+        done = subprocess.run([sys.executable, ROOT / "main", "settings", self.at, *more], capture_output=True, text=True); self.assertEqual(done.returncode, 0, done.stderr); return done.stdout
+
+    def test_a_setting_that_is_set_again_changes_that_name_alone(self):
+        self.data(1, {"tables": "pandas", "charts": "matplotlib"}); self.go(1, line="something else"); self.assertIn("- 001 tables = pandas, charts = matplotlib\n", self.page())
+        self.data(2, {"tables": "polars"}); self.rebuild(); self.assertIn("- 001 charts = matplotlib (in part; changed by ADR-002)", self.page())              # before any model was asked
+        self.assertIn("ADR-002 sets tables to polars, and ADR-001 to pandas. Nobody compared the two yet; the later one counts.", self.page())
+        self.go(2, part("001", "Charts are drawn with matplotlib.")); self.assertIn("decision: The setting tables is pandas.\ndecision: The setting charts is matplotlib.\nwhy: Kim said so.", self.asked())
+        self.assertIn("This still holds: The setting charts is matplotlib.", self.adr(1)); self.assertNotIn("To look at", self.page()); self.fine()
+        self.data(3, {"charts": "plotly"}); self.go(3, whole("001")); self.assertIn("what is left of it: The setting charts is matplotlib.", self.asked()); self.assertIn("**Replaced by ADR-002 and ADR-003.**", self.adr(1)); self.assertNotIn("- 001", self.page()); self.fine()
+        self.assertEqual(self.settings(), "charts  plotly  (ADR-003)\ntables  polars  (ADR-002)\n"); self.assertEqual(json.loads(self.settings("--json"))[0]["decision"], "003-x.md")
+
+    def test_the_values_win_over_the_model(self):
+        self.data(1, {"tables": "pandas", "charts": "matplotlib"}); self.go(1); self.data(2, {"tables": "polars", "charts": "Matplotlib"})
+        self.go(2); self.assertIn("- 001 charts = matplotlib (in part", self.page()); self.assertIn("- ADR-002 and ADR-001 both set tables, to different values, but the check did not say so. The later one counts.", self.page()); self.fine()
+        self.go(2); self.setUp(); self.data(1, {"tables": "pandas"}); self.go(1); self.data(2, {"tables": "pandas"}); self.go(2, whole("001"))
+        self.assertIn("- 001 tables = pandas\n", self.page()); self.assertNotIn("<!-- now:", self.adr(1)); self.assertIn("both set tables, to the same value, but the check says that the older one no longer holds. It holds.", self.page()); self.fine()
+
+    def test_a_clash_that_no_name_shows_is_the_models(self):
+        self.data(1, {"tables": "pandas", "charts": "matplotlib"}); self.go(1); self.add(2, "Charts are drawn in the browser with D3."); self.go(2, part("001", "Tables are pandas.", "Tables: pandas."))
+        self.assertIn("- 001 Tables: pandas. (in part; changed by ADR-002)", self.page()); self.assertEqual(self.settings(), "tables  pandas  (ADR-001)\n"); self.assertNotIn("To look at", self.page())
+        self.data(3, {"tables": "polars"}); self.go(3, whole("001")); self.assertIn("**Replaced by", self.adr(1)); self.fine()
+
+    def test_settings_beside_sentences(self):
+        self.data(1, {"environment": "uv", "python": '"3.12"  # for now'}, words="Both files are committed. Add a package with uv add."); self.go(1, line="uv, both files committed."); self.assertIn("- 001 uv, both files committed.\n", self.page())
+        self.data(2, {"python": "3.13"}); self.rebuild(); self.assertIn("This still holds: The setting environment is uv. Both files are committed. Add a package with uv add.", self.adr(1))
+        self.go(2, part("001", "The environment is uv. Both files are committed. Add a package with uv add.", "environment uv, both files.")); self.assertIn("- 001 environment uv, both files. (in part", self.page()); self.assertNotIn("To look at", self.page()); self.fine()
+        (self.at / "docs/now/002-x.json").unlink(); self.go(2, part("001", "It is uv on 3.12. Both files are committed.")); self.assertIn("- 001 environment = uv; Both files are committed. (in part", self.page()); self.assertIn("both set python, to different values", self.page())
+
+    def test_settings_are_words_and_ask_once(self):
+        self.data(1, {"tables": "pandas"}); self.go(1); calls = self.calls(); self.data(1, {"tables": "polars"}); self.assertEqual(self.run_it("--check").returncode, 1); self.go(1); self.assertEqual(self.calls(), calls + 1); self.fine()
+        self.data(2, {"tables": "duckdb"}, status="proposed"); self.rebuild(); self.assertIn("- 001 tables = polars\n", self.page()); self.assertNotIn("duckdb", self.settings())
+
+    def test_a_setting_that_is_no_flat_name_with_a_plain_value(self):
+        for lines in ("sets: {tables: pandas}", "sets:\n  Tables: pandas", "sets:\n  tables:\n    small: pandas", "sets:\n  tables: [a, b]", "sets:\n  tables:", "sets:\n  - tables", "sets:\n  tables: a\n  tables: b", "sets:\n  data frames: a", "sets:\n  a: b: c"):
+            with self.subTest(lines):
+                self.file(1).write_text(f"---\nstatus: accepted\nkind: choice\n{lines}\n---\n\n# 1. T\n\n## Why\n\nX.\n"); done = self.plain("--check"); self.assertEqual(done.returncode, 2, done.stdout); self.assertIn("001-x.md", done.stderr); self.assertIn("tables: pandas", done.stderr)
+        self.file(1).write_text("---\nstatus: accepted\nkind: architecture\nsets:\n  a: b\n---\n\n# 1. T\n"); self.assertIn("belong in a decision of the kind choice", self.plain("--check").stderr)
+
+    def test_two_branches_set_one_name(self):
+        self.add(1, "Tea."); self.go(1); self.commit(); main = self.git("branch", "--show-current").strip()
+        self.git("checkout", "-qb", "b"); self.data(2, {"tables": "pandas"}); self.go(2); self.commit(); self.git("checkout", "-q", main); self.data(3, {"tables": "polars"}); self.go(3); self.commit()
+        subprocess.run(["git", "-C", self.at, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "-q", "b"], capture_output=True); self.rebuild()
+        self.assertIn("ADR-003 sets tables to polars, and ADR-002 to pandas. They came from two branches, and the later one counts.", self.page()); self.assertEqual(self.settings(), "tables  polars  (ADR-003)\n")
+        self.file(3).write_text(self.adr(3).replace("sets:", "changes: [2]\nsets:")); self.rebuild(); self.assertNotIn("To look at", self.page()); self.fine()
+
+    def test_a_new_name_is_mentioned_and_stops_nothing(self):
+        self.data(1, {"tables": "pandas"}); see = lambda: subprocess.run([sys.executable, RUN, self.at, "--dry-run"], capture_output=True, text=True).stdout; self.assertIn(f"New name in ADR-001: tables. The names in use: {NAME} settings", see()); self.go(1)
+        self.data(2, {"tables": "polars", "dataframes": "polars"}); self.assertIn("New name in ADR-002: dataframes.", see()); self.assertNotIn("New name in ADR-002: tables", see())
+
     def test_two_branches_meet(self):
         self.add(1, "Tea."); self.go(1); self.commit(); main = self.git("branch", "--show-current").strip()
         self.git("checkout", "-qb", "b"); self.add(2, "Milk."); self.go(2); self.commit(); self.git("checkout", "-q", main); self.add("003-y.md", "Rum."); self.go("003-y.md"); self.commit()

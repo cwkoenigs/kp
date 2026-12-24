@@ -2,13 +2,12 @@
 status: accepted
 kind: choice
 date: {{today}}
+sets:
+  tests: pytest
+  test-folder: tests
 ---
 
 # {{number}}. Tests use pytest
-
-## Decision
-
-Tests are in `tests/` and run with pytest: `uv run pytest`.
 
 ## Why
 

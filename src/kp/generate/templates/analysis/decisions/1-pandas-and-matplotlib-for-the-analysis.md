@@ -2,13 +2,12 @@
 status: accepted
 kind: choice
 date: {{today}}
+sets:
+  tables: pandas
+  charts: matplotlib
 ---
 
 # {{number}}. pandas and matplotlib for the analysis
-
-## Decision
-
-Tables are handled with pandas and charts are drawn with matplotlib.
 
 ## Why
 

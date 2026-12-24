@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import NAME, version
 from .create import command as create
-from .curate import changed
+from .curate import changed, settings
 from .curate import command as curate
 from .generate import rules
 from .setup import guidance, install, skills
@@ -19,6 +19,7 @@ HELP = f"""{NAME} creates a project from a template, and keeps what it says abou
   {' ' * len(NAME)}                       PROJECT is this folder when left out
   {NAME} curate --check        say what is unchecked. Asks no model
   {NAME} changes [PROJECT]     what changed since the last curate that was committed. Asks no model
+  {NAME} settings [PROJECT]    the names that small choices set, their values and the decision behind each. Asks no model
   {NAME} guidance [PROJECT]    show where the rules for agents in a project differ from this {NAME}. --restore writes them anew
   {NAME} skills [PROJECT]      the skills for this type of project, and when to use each. Every command brings them up to date
   {NAME} setup                 put {NAME} and its skills on this machine, or mend the links. --uninstall takes them away
@@ -32,9 +33,9 @@ OFFLINE = {"--check", "--pushed", "-h", "--help"}              # these never use
 
 def begin(words: list[str]) -> None:
     """What every part needs first, in this one place: newer skills, and a word when the project's rules for agents differ. Neither stops a command."""
-    if words[0] in ("create", "curate", "changes", "guidance") and not OFFLINE & set(words):
+    if words[0] in ("create", "curate", "changes", "settings", "guidance") and not OFFLINE & set(words):
         skills.update()
-    if words[0] in ("curate", "changes", "skills") and not {"--pushed", "-h", "--help"} & set(words):
+    if words[0] in ("curate", "changes", "settings", "skills") and not {"--pushed", "-h", "--help"} & set(words):
         root = next((Path(word) for word in words[1:] if not word.startswith("-") and Path(word).is_dir()), Path("."))
         try:
             print(*rules.notice(root.resolve()), sep="\n", end="\n" if rules.notice(root.resolve()) else "", file=sys.stderr)
@@ -44,7 +45,7 @@ def begin(words: list[str]) -> None:
 
 def main() -> int:
     """Hand the other words to the part that was named."""
-    parts, words = {"create": create, "curate": curate, "changes": changed, "guidance": guidance, "version": version, "skills": skills, "setup": install}, sys.argv[1:]
+    parts, words = {"create": create, "curate": curate, "changes": changed, "settings": settings, "guidance": guidance, "version": version, "skills": skills, "setup": install}, sys.argv[1:]
     if not words or words[0] in ("-h", "--help", "help"):
         print(HELP)
         return 0

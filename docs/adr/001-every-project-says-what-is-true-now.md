@@ -8,11 +8,11 @@ date: 2026-12-23
 
 <!-- now: made from docs/now, do not edit -->
 
-**Changed in part by ADR-005.**
+**Changed in part by ADR-005 and ADR-016.**
 
-This still holds: Every project says what is true now, in its own files. For every decision other than the first decisions that a new project gets from its template, the model notices what the decision changes, and the code keeps the record. Wherever the model is asked, it only answers questions about one decision at a time. Code writes the marks, the records of the decisions the model was asked about, and the pages made from the marks and records, and can always make them again without a model. When a decision is undone, its marks go too. A wrong answer is corrected in one small file, the record of that decision. What the model did not notice is not on the page; the page is as good as its answers.
+This still holds: Every project says what is true now, in its own files. For every decision other than the first decisions that a new project gets from its template, the model notices what the decision changes, except where two decisions set the same name in their settings, and the code keeps the record. Wherever the model is asked, it only answers questions about one decision at a time. Code writes the marks, the records of the decisions the model was asked about, and the pages made from the marks and records, and can always make them again without a model. When a decision is undone, its marks go too. Except about a name that two decisions both set, a wrong answer is corrected in one small file, the record of that decision, and what the model did not notice is not on the page; there the page is as good as the model's answers.
 
-<!-- seal 3 fdd36bb7 -->
+<!-- seal 3 c16f180d -->
 
 <!-- /now -->
 

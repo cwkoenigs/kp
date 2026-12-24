@@ -2,13 +2,11 @@
 status: accepted
 kind: choice
 date: {{today}}
+sets:
+  python: "{{python_minor}}"
 ---
 
 # {{number}}. Python {{python_minor}}
-
-## Decision
-
-The project runs on Python {{python_minor}} only.
 
 ## Why
 

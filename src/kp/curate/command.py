@@ -42,6 +42,7 @@ from .gather import HISTORY, PAGE, RECORDS, Project, load, same, tidy, view, wri
 from .lineage import compare
 from .notice import Unchecked, check, keep, prepare, to_check
 from .pushed import outgoing, tree
+from .settings import new_names
 
 # About what a request takes with claude and opus: measured on 564 requests. Dollars are the list price in December 2026, without a cache.
 BASE_TOKENS, CHARS_PER_TOKEN, ANSWER_TOKENS = 844, 3.12, 296
@@ -223,7 +224,7 @@ def look(root: Path, how: argparse.Namespace) -> int:
     due = to_check(project, view(project))
     if how.dry_run:
         about = estimate(project, due)
-        print(json.dumps({**about, "to_check": [project.adrs[n].file.name for n in due]}) if how.json else "\n".join([*told_due(project, due), f"{in_words(about)}. Nothing was sent."]))
+        print(json.dumps({**about, "to_check": [project.adrs[n].file.name for n in due]}) if how.json else "\n".join([*told_due(project, due), *new_names(project, due), f"{in_words(about)}. Nothing was sent."]))
         return 0
     said, edited = found(project), by_hand(project)
     said += [f"Written by hand: {file.relative_to(root)}: {line}" for file, lines in edited.items() for line in lines]
@@ -245,7 +246,7 @@ def curate(root: Path, how: argparse.Namespace) -> int:
     project, failed, costs, told = rebuild(root, how.set_aside), [], [], []
     settled = project.told
     due = to_check(project, view(project))
-    stopped = False
+    stopped, fresh_names = False, new_names(project, due)
     if how.only:
         name = decision(root, project, how.only)
         stopped = name in due and not how.yes and not agreed(estimate(project, {name: due[name]}))
@@ -296,7 +297,7 @@ def curate(root: Path, how: argparse.Namespace) -> int:
         print("No older decision is changed.")
     if costs:
         print(spent(total(costs)))
-    print("\n".join([*(f"To look at: {line}" for line in compare(project, view(project), due)), *told_due(project, due), *told_unread(project), f"{PAGE} and {HISTORY} are written" + (f", but {len(due)} still to check." if due else ".")]))
+    print("\n".join([*fresh_names, *(f"To look at: {line}" for line in compare(project, view(project), due)), *told_due(project, due), *told_unread(project), f"{PAGE} and {HISTORY} are written" + (f", but {len(due)} still to check." if due else ".")]))
     return wrong
 
 

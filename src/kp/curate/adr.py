@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from . import settings
+
 I, M, S = re.IGNORECASE, re.MULTILINE, re.DOTALL
 STATES = {"ended": r"super[sc]eded|replaced|obsolete|deprecated|retired",                       # held once: what it changed stays changed
           "rejected": r"rejected|withdrawn|abandoned|declined|cancell?ed|dropped",
@@ -43,6 +45,7 @@ class Adr:
     kind: str = ""                                           # architecture or choice, when its header says so
     date: str = ""                                           # when the file says it
     odd: list = field(default_factory=list)                  # what its header says and nobody understands
+    sets: dict = field(default_factory=dict)                 # the settings in its header: part of its words, unlike kind, date and changes
     changes: list | None = None                              # the numbers of the older ones that its author says it changes. None: does not say
 
     @property
@@ -215,7 +218,12 @@ def read_adr(file: Path, text: str) -> Adr:
     above = "\n".join([front.group() if front else "", *(s for part, s in said if part in ("header", "text"))])
     claims = [" ".join(m.group().split()) for t in (status, above) for m in re.finditer(CLAIM, t, I)]
     kind, day, changes, odd = facts(text)
-    return Adr(file, text, order, title, said, state_in(status), " ".join(status.split()), " ".join(claims), [k for c in claims for k in numbers_in(c)], kind=kind, date=day, odd=odd, changes=changes)
+    header = re.match(FRONT, text, S | M)
+    sets = settings.read(header.group(), file.name) if header else {}
+    if sets and kind != "choice":
+        raise ValueError(f"{file.name} has sets, and those belong in a decision of the kind choice. Nothing was changed. Say kind: choice, or write it in sentences")
+    said = [("decision", settings.sentence(k, v)) for k, v in sets.items()] + said
+    return Adr(file, text, order, title, said, state_in(status), " ".join(status.split()), " ".join(claims), [k for c in claims for k in numbers_in(c)], kind=kind, date=day, odd=odd, changes=changes, sets=sets)
 
 
 def without_block(text: str) -> str:

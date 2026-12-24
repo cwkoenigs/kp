@@ -113,10 +113,25 @@ There are two kinds. Ask: **would undoing this mean rethinking the project?**
 | | `kind: choice` | `kind: architecture` |
 |---|---|---|
 | For | a tool, a default, a name | what the project believes, how it is built, what is hard to undo |
-| Has | the decision and one line of why | context, options considered, decision, consequences, as long as it needs |
+| Has | the decision in a sentence or as settings, and one line of why | context, options considered, decision, consequences, as long as it needs |
 | Example here | [003](docs/adr/003-one-place-asks-the-model.md) | [010](docs/adr/010-kp-keeps-the-skills-up-to-date.md) |
 
 The forms for both are in `ds-skills`, and the skill `kp-changes` uses them. The model reads the whole text of either, so a longer one costs a little more. `kind` and `date` cost nothing to add later. A decision without a kind stays valid, and `docs/now.md` says how many there are.
+
+A choice can also be data, without a sentence: names and values under `sets:`.
+
+```yaml
+---
+status: accepted
+kind: choice
+date: 2026-12-23
+sets:
+  tables: pandas
+  charts: matplotlib
+---
+```
+
+Below it come the title and `## Why`. When a later decision sets `tables: polars`, kp marks the older one for that name alone, and `charts` still holds. That needs no model; the model still looks for clashes that no name shows. `kp settings` lists the names in use, so that nobody calls the same thing `dataframes`. Names are flat and in lower case.
 
 When you know that a decision changes an older one, say so at its top: `changes: [6]`. It is a help and no proof: kp checks as always, makes the marks from what the check found, and says in `docs/now.md` when the two differ. `docs/history.md` shows for each decision what it changed and what changed it.
 

@@ -2,13 +2,12 @@
 status: accepted
 kind: choice
 date: {{today}}
+sets:
+  app: streamlit
+  app-start: app.py
 ---
 
 # {{number}}. The app is built with Streamlit
-
-## Decision
-
-The app is built with Streamlit and starts from `app.py`.
 
 ## Why
 
