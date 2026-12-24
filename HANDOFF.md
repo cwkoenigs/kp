@@ -29,7 +29,8 @@ A decision is a file in `docs/adr/`: a short one for a choice, a longer one for 
 ## What is not proven
 
 - Curate with the real Cortex Code or the real Codex. The one real `cortex exec` so far was refused: "--print mode is not available for subscription/trial accounts".
-- Long architecture decisions with options in them. The scored ones had 384 words at most and no options, and the longest here has about 350. The whole text is sent, which a test holds, but nobody has scored it.
+- Long architecture decisions of a real project, and with Cortex. The 20 made-up ones have about 800 words each. `KP_AGENT=cortex python3 tests/trials/long_decisions.py --yes` asks Cortex about them, with 20 requests.
+- One line for each decision in a list of more than 23.
 - The score with any other agent or model than Claude Code with Opus.
 - A work network, another Mac, an older macOS, Linux.
 - A real project with many decisions. The program this came from was scored on made-up projects.
