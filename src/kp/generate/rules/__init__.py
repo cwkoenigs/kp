@@ -44,10 +44,21 @@ def put(file: Path, words: str) -> None:
     file.chmod(0o755 if words.startswith("#!") else 0o644)
 
 
+def carried(words: str) -> bool:
+    """Is this text, or a part of it, from this program?"""
+    return bool(re.search(STAMP, words))
+
+
+def made(root: Path) -> bool:
+    """Did this program make the project? One that it adopted has the rules without this note."""
+    file = root / "pyproject.toml"
+    return file.is_file() and f"\n[tool.{NAME}]\n" in file.read_text(encoding="utf-8", errors="replace")
+
+
 def ours(root: Path) -> bool:
     """Did this program make the project, or does it carry the rules? Elsewhere nobody misses them."""
-    made, agents = (file.read_text(encoding="utf-8", errors="replace") if file.is_file() else "" for file in (root / "pyproject.toml", root / AGENTS))
-    return f"\n[tool.{NAME}]\n" in made or bool(re.search(STAMP, agents))
+    agents = root / AGENTS
+    return made(root) or agents.is_file() and carried(agents.read_text(encoding="utf-8", errors="replace"))
 
 
 def differs(root: Path) -> dict[str, tuple[str, str]]:
@@ -58,7 +69,7 @@ def differs(root: Path) -> dict[str, tuple[str, str]]:
     for path, new in files().items():
         file = root / path
         is_now = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
-        if is_now != new:
+        if is_now != new and (made(root) or not is_now or carried(is_now)):      # in an adopted project it can be a file of somebody else
             out[path] = (is_now, new)
     agents = root / AGENTS
     found = re.search(SECTION, agents.read_text(encoding="utf-8", errors="replace"), re.S) if agents.is_file() else None
