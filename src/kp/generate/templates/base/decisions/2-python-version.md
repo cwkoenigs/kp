@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. Python {{python_minor}}
-
-## Status
-
-accepted
 
 ## Context
 

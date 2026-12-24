@@ -7,6 +7,7 @@
     curate --pushed               the same check for every commit of a push, read from the lines that Git gives a pre-push hook
     curate [PROJECT] --rebuild    mark and list again from what is known, such as after a merge. Asks nothing
     curate [PROJECT] --only docs/adr/008-pay-later.md     ask about this decision alone
+    curate [PROJECT] --set-aside  when somebody wrote in a file that is made here: move those lines to docs/set-aside.md and go on
     --json                        print the result as one line of JSON
 
 docs/now/008-pay-later.json   what the model answered about ADR-008: the only thing that is kept
@@ -14,8 +15,10 @@ docs/adr/001-pay.md           gets a marked block under its title when a later d
 docs/now.md                   one line for each decision that holds, and a list of what is not decided
 
 The model only answers questions. The marks and the page follow from the ADR files and docs/now/, so they can
-always be made again, and a change that no longer counts takes its marks with it. To correct a wrong mark,
-edit or delete its entry in docs/now/ and rebuild.
+always be made again, and a change that no longer counts takes its marks with it. To correct a wrong mark, a person
+can edit "changes" or "line" in its record in docs/now/ and rebuild: the page then says so. Each file has a seal, so an
+edit by hand is noticed. What was written there is shown and never dropped, and a record whose "key" or "seen" was
+edited does not count. A merge conflict in these files is settled by running this once more.
 
 Exit 0 when everything is checked, 1 when something is not, 2 when it could not tell: a request failed or a file needs a person first.
 """
@@ -31,10 +34,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from .. import model
-from .gather import RECORDS, Project, load, same, tidy, view, write
-from .list import PAGE, page
-from .mark import marked
+from .. import NAME, model
+from .byhand import ASIDE, by_hand, set_aside, should
+from .byhand import told as told_by_hand
+from .gather import PAGE, RECORDS, Project, load, same, tidy, view, write
 from .notice import Unchecked, check, keep, prepare, to_check
 from .pushed import outgoing, tree
 
@@ -57,10 +60,18 @@ def alone(root: Path):
         os.close(handle)
 
 
-def rebuild(root: Path) -> Project:
-    """Gather, mark and list, without noticing anything new. No request."""
+def rebuild(root: Path, aside: bool = False) -> Project:
+    """Gather, mark and list, without noticing anything new. No request. Stops when that would drop what somebody wrote, unless it is set aside."""
     with alone(root):
         project = load(root)
+        found = by_hand(project)
+        if found and not aside:
+            raise ValueError(told_by_hand(project, found))
+        if found:
+            set_aside(project, found)
+            project = load(root)
+            project.told.append(f"What was written by hand is now in {ASIDE}.")
+        project.told += [f"{f.relative_to(root)}: the merge conflict is settled." for f in (project.root / PAGE, *(a.file for a in project.adrs.values())) if f.is_file() and b"\n<<<<<<< " in b"\n" + f.read_bytes()]
         tidy(project)
         for file, text in due_files(project).items():
             write(file, text)
@@ -69,9 +80,7 @@ def rebuild(root: Path) -> Project:
 
 def due_files(project: Project) -> dict:
     """The files that do not say what they should, with what they should say."""
-    seen = view(project)
-    should = {**marked(project, seen), project.root / PAGE: page(project, seen)}
-    return {file: text for file, text in should.items() if not same(file, text)}
+    return {file: text for file, text in should(project).items() if not same(file, text)}
 
 
 def notice(root: Path, project: Project, name: str) -> tuple[Project, list]:
@@ -152,6 +161,7 @@ def main() -> int:
     way.add_argument("--pushed", action="store_true")
     way.add_argument("--rebuild", action="store_true")
     way.add_argument("--only", metavar="ADR")
+    parser.add_argument("--set-aside", action="store_true")
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--json", action="store_true")
     how = parser.parse_args()
@@ -161,6 +171,8 @@ def main() -> int:
         root = how.project.resolve()
         if not root.is_dir():
             raise ValueError(f"no such folder: {root}")
+        if how.set_aside and (how.check or how.dry_run):
+            raise ValueError("--set-aside writes, so it does not go with an option that changes nothing")
         return look(root, how) if how.check or how.dry_run else curate(root, how)
     except (ValueError, OSError) as bad:
         print(bad, file=sys.stderr)
@@ -182,13 +194,25 @@ def pushed() -> int:
         if said:
             wrong = max(wrong, 1)
             print("\n".join([f"{' and '.join(refs)} at {commit[:8]}:", *(f"  {line}" for line in said)]), file=sys.stderr)
+    if wrong:                                                # 1: something is unchecked. 2: it could not tell. Neither goes out
+        print(f"Not pushed. On that branch, run: {NAME} curate, then commit what it wrote. To push without the check: git push --no-verify", file=sys.stderr)
     return wrong
 
 
 def found(project: Project) -> list[str]:
-    """Everything that is unchecked or out of date, one line each."""
-    old = [f.relative_to(project.root) for f in due_files(project)] + [f"{RECORDS}/{name}.json" for name in project.moved]
-    return [*told_due(project, to_check(project, view(project))), *(f"Out of date: {f}" for f in old)]
+    """Everything that is unchecked, unread or out of date, one line each."""
+    return [*told_due(project, to_check(project, view(project))), *told_unread(project), *(f"Out of date: {f}" for f in old_files(project))]
+
+
+def old_files(project: Project) -> list[str]:
+    """The files that do not say what they should."""
+    records = {f"{RECORDS}/{name}.json" for name in (*project.moved, *project.settled)}
+    return [*(str(f.relative_to(project.root)) for f in due_files(project)), *sorted(records)]
+
+
+def told_unread(project: Project) -> list[str]:
+    """One line for each file that nobody can count as checked, because it cannot be read as a decision."""
+    return [f"Not read: {file.relative_to(project.root)} ({why})" for file, why in project.unread.items()]
 
 
 def look(root: Path, how: argparse.Namespace) -> int:
@@ -199,11 +223,13 @@ def look(root: Path, how: argparse.Namespace) -> int:
         about = estimate(project, due)
         print(json.dumps({**about, "to_check": [project.adrs[n].file.name for n in due]}) if how.json else "\n".join([*told_due(project, due), f"{in_words(about)}. Nothing was sent."]))
         return 0
-    said = found(project)
+    said, edited = found(project), by_hand(project)
+    said += [f"Written by hand: {file.relative_to(root)}: {line}" for file, lines in edited.items() for line in lines]
     if how.json:
-        print(json.dumps({"to_check": [project.adrs[n].file.name for n in due], "out_of_date": [line.partition(": ")[2] for line in said[len(due):]]}))
+        print(json.dumps({"to_check": [project.adrs[n].file.name for n in due], "out_of_date": old_files(project), "not_read": [str(f.relative_to(root)) for f in project.unread],
+                          "by_hand": {str(f.relative_to(root)): lines for f, lines in edited.items()}}, ensure_ascii=False))
     else:
-        print("\n".join(said) or "Every decision is checked, and every file is up to date.")
+        print("\n".join([*(said or ["Every accepted decision is checked, and every file is up to date."]), *(f"To look at: {note}" for note in project.notes)]))
     return int(bool(said))
 
 
@@ -214,7 +240,8 @@ def told_due(project: Project, due: dict) -> list[str]:
 
 def curate(root: Path, how: argparse.Namespace) -> int:
     """Ask about what is due, one request for each, and bring every file in line."""
-    project, failed, costs, told = rebuild(root), [], [], []
+    project, failed, costs, told = rebuild(root, how.set_aside), [], [], []
+    settled = project.told
     due = to_check(project, view(project))
     stopped = False
     if how.only:
@@ -254,9 +281,10 @@ def curate(root: Path, how: argparse.Namespace) -> int:
             due = to_check(project, view(project))
             told += [c for c in result(project, name) if c not in told]
     due = to_check(project, view(project))
-    wrong = 2 if failed else int(bool(stopped or due and not (how.rebuild or how.only)))
+    wrong = 2 if failed else int(bool(stopped or (due or project.unread) and not (how.rebuild or how.only)))
     for line in failed:
         print(line, file=sys.stderr)
+    print("".join(f"{line}\n" for line in settled), end="", file=sys.stderr)
     if how.json:
         print(json.dumps({"changes": told, "to_check": [project.adrs[n].file.name for n in due], "cost": total(costs)}, ensure_ascii=False))
         return wrong
@@ -266,7 +294,7 @@ def curate(root: Path, how: argparse.Namespace) -> int:
         print("No older decision is changed.")
     if costs:
         print(spent(total(costs)))
-    print("\n".join([*told_due(project, due), f"{PAGE} is written" + (f", but {len(due)} still to check." if due else ".")]))
+    print("\n".join([*told_due(project, due), *told_unread(project), f"{PAGE} is written" + (f", but {len(due)} still to check." if due else ".")]))
     return wrong
 
 

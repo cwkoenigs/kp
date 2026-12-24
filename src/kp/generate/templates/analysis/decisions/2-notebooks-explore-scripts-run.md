@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. Notebooks explore, scripts run
-
-## Status
-
-accepted
 
 ## Context
 

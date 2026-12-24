@@ -1,0 +1,12 @@
+#!/bin/sh
+# Before a push: {{command}} looks whether the decisions in the commits that go out are checked. It asks no model and changes nothing.
+PATH="$PATH:$HOME/.local/bin"
+if ! command -v {{command}} >/dev/null 2>&1; then
+    cat >&2 <<'END'
+Not pushed: the program "{{command}}" is not installed, so nobody checked the decisions of this project.
+Ask whoever made this project, or your team, where to get it. To push all the same, say in the pull request
+that the decisions are unchecked, and use: git push --no-verify
+END
+    exit 1
+fi
+exec {{command}} curate --pushed

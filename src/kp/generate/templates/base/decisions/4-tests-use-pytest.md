@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. Tests use pytest
-
-## Status
-
-accepted
 
 ## Context
 

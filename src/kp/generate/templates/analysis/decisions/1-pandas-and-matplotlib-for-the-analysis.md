@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. pandas and matplotlib for the analysis
-
-## Status
-
-accepted
 
 ## Context
 

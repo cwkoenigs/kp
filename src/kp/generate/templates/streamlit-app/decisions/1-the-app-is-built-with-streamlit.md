@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. The app is built with Streamlit
-
-## Status
-
-accepted
 
 ## Context
 

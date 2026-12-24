@@ -65,3 +65,27 @@ Read this only when kp has failed, or let something through. What kp is and why 
 - **Why it got through:** The stand-ins only failed with made-up words.
 - **Decision:** Known refusals stop the run at the first one, with what happened, what the program said and what to do.
 - **Caught by:** test: `test_a_refusal_is_told_in_plain_words`
+
+## 9. What somebody wrote by hand is shown, and what was not seen is not called checked
+
+- **When:** 2026-12-23
+- **What happened:** The owner said that agents would edit these files. Each way was tried. A fact in `docs/now.md` was gone after the next curate, an edited fingerprint counted as checked, and so did a decision in a file that was never read.
+- **Why it got through:** The tests let only kp write these files, or expected its version to win.
+- **Decision:** Each file has a seal. What does not fit it is shown and kept, and a record that does not fit it does not count.
+- **Caught by:** test: the class `ByHand` in `tests/test_curate.py`
+
+## 10. A conflict between two answers about the same words costs nothing
+
+- **When:** 2026-12-23
+- **What happened:** Two teammates checked the same decision on two branches. After the merge its record could not be read, and it had to be asked again.
+- **Why it got through:** The tests merged branches with different decisions only.
+- **Decision:** One of the answers is kept, the same one whoever merges, and curate says so.
+- **Caught by:** test: `test_both_checked_the_same_words`
+
+## 11. Setting up is no part of curate
+
+- **When:** 2026-12-24
+- **What happened:** The pointers for agents, and the notice that they differ, were built into curate. The owner said that installing and curating should be different things.
+- **Why it got through:** Curate was the first place that needed them.
+- **Decision:** `setup/` keeps the machine up to date, `command.py` calls it in one place, and curate has no part in it.
+- **Caught by:** test: `test_curate_knows_nothing_of_the_skills`

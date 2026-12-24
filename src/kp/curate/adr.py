@@ -148,6 +148,13 @@ def read_adr(file: Path, text: str) -> Adr:
     """Take a decision file apart: its title, its status and its sentences by section."""
     order = order_of(file.stem)
     place, status, rest = status_place(text), "", text
+    front = re.match(FRONT, text, S | M)
+    if place and front and place[0] < front.end():           # it is in the header. Does a section say it again?
+        other = status_place(blank(FRONT, text))
+        words = [re.sub(r"<!--.*?-->", "", text[p[1]:p[2]], flags=S) for p in (place, other) if p]
+        if other and state_in(words[0]) != state_in(words[1]):
+            raise ValueError(f"{file} has two states: \"{' '.join(words[0].split())[:60]}\" in its header and \"{' '.join(words[1].split())[:60]}\" below. "
+                             "Nothing was changed. Keep the one that is right, best in the header, and run this again")
     if place:
         start, a, b = place
         status, rest = re.sub(r"<!--.*?-->", "", text[a:b], flags=S).replace("\r", ""), text[:start] + "\n" + text[b:]
@@ -186,6 +193,17 @@ def with_block(text: str, lines: list[str]) -> str:
     title = re.compile(r"^#[ \t][^\n]*(?:\n|\Z)|^[^\s#>|*+-][^\n]*\n={3,}[ \t]*\r?(?:\n|\Z)", M).search(quiet, front.end() if front else 0)
     at = title.end() if title else front.end() if front else 0
     return text[:at] + eol + (eol * 2).join([OPEN, *lines, CLOSE]) + eol + text[at:]
+
+
+def blocks(text: str) -> list[list[str]]:
+    """The lines in each of our blocks. In a file that git left in conflict, those of both sides."""
+    whole = [re.sub(CONFLICT, lambda m: m[side], text, flags=S | M) for side in (1, 2)] if re.search(r"^<{7}", text, M) else [text]
+    return [[line.strip() for line in m.group().splitlines() if line.strip() and line.strip() not in (OPEN, CLOSE)] for one in whole for m in re.finditer(BLOCK, one, S)]
+
+
+def half_marked(text: str) -> bool:
+    """Is there one end of a block without the other? Then nobody can tell its lines from those of the author."""
+    return bool(re.search(r"^<!-- /?now\b", blank(FENCE, without_block(text)), M))
 
 
 def merged(text: str) -> str | None:

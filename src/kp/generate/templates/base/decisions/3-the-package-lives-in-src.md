@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. The package lives in src
-
-## Status
-
-accepted
 
 ## Context
 

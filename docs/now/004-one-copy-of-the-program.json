@@ -1,8 +1,11 @@
 {
+ "about": "written by kp, do not edit",
  "key": "ffcac7c0",
  "line": "The program stays in one place; projects get only their type's files, decisions, `docs/now.md` and a pre-push hook that checks decisions, no program copy.",
  "changes": [],
  "after": null,
  "answered": [],
- "seen": "75ab0612 7dacd7a5 84d96c40 a6918468"
+ "seen": "75ab0612 7dacd7a5 84d96c40 a6918468",
+ "saw": "c7468e9e",
+ "said": "996826be"
 }

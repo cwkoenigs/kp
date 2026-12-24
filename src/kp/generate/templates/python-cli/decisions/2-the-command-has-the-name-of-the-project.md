@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. The command has the name of the project
-
-## Status
-
-accepted
 
 ## Context
 

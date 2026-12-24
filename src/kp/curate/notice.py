@@ -9,7 +9,8 @@ from dataclasses import dataclass, replace
 
 from .. import model
 from .adr import I, Adr
-from .gather import RECORDS, Project, State, View, names, still_open, view, write
+from .gather import RECORDS, Project, State, View, names, record_text, still_open, view, write
+from .seal import stamped
 
 RULES = """A decision fails when someone could not follow it exactly as it is worded while the new decision holds:
 - another answer: the new decision settles the same thing in another way.
@@ -45,7 +46,7 @@ def covers(project: Project, seen: View, name: str, other: str) -> bool:
 
 def to_check(project: Project, seen: View) -> dict:
     """The decisions that need a request, with the reason. After these, every two that stand have been compared."""
-    out = {n: "it is new or was reworded" for n, a in project.adrs.items() if a.status == "accepted" and not project.fresh(n)}
+    out = {n: project.doubt.get(n, "it is new or was reworded") for n, a in project.adrs.items() if a.status == "accepted" and not project.fresh(n)}
     for n, olds in seen.stale.items():
         if project.adrs[n].status == "accepted":
             out.setdefault(n, f"what it leaves of {names(project, olds)} was worked out before another change")
@@ -176,4 +177,4 @@ def check(project: Project, name: str) -> tuple[dict, list]:
 
 def keep(project: Project, name: str, record: dict) -> None:
     """Write the record of one decision."""
-    write(project.root / RECORDS / f"{name}.json", json.dumps(record, indent=1, ensure_ascii=False) + "\n")
+    write(project.root / RECORDS / f"{name}.json", record_text(stamped(record)))

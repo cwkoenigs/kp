@@ -17,6 +17,7 @@ ROOT = Path(os.environ.get("UNDER_TEST", HERE.parent))
 RUN = ROOT / "curate"
 sys.path.insert(0, str(ROOT / "src"))
 sys.dont_write_bytecode = True
+os.environ["KP_SKILLS_FROM"] = ""                                    # no test asks a real repository
 from kp import NAME, model  # noqa: E402
 from kp.curate import adr, command, gather, notice  # noqa: E402
 
@@ -418,13 +419,13 @@ class Command(Base):
         self.add(1, PAY); self.go(1); self.add(2, "Tea."); was, calls = self.all_files(), self.calls()
         done = self.run_it("--check"); got = json.loads(done.stdout)
         self.assertEqual((done.returncode, got["to_check"]), (1, ["002-x.md"])); self.assertEqual((self.all_files(), self.calls()), (was, calls))
-        self.go(2); done = self.run_it("--check"); self.assertEqual((done.returncode, json.loads(done.stdout)), (0, {"to_check": [], "out_of_date": []}))
+        self.go(2); done = self.run_it("--check"); self.assertEqual((done.returncode, json.loads(done.stdout)), (0, {"to_check": [], "out_of_date": [], "not_read": [], "by_hand": {}}))
 
     def test_check_sees_every_file_that_is_out_of_date(self):
         def begin():
             self.setUp(); self.add(1, PAY); self.go(1); self.add(2, "Pay in 45 days."); self.go(2, part(1, "Pay by card."))
             self.assertEqual(self.run_it("--check").returncode, 0)
-        for name, harm in {"deleted": lambda: self.file(2).unlink(), "mark gone": lambda: self.file(1).write_text(adr.without_block(self.adr(1))), "page": lambda: (self.at / "docs/now.md").write_text("x"),
+        for name, harm in {"deleted": lambda: self.file(2).unlink(), "mark gone": lambda: self.file(1).write_text(adr.without_block(self.adr(1))), "page": lambda: (self.at / "docs/now.md").write_text(""),
                            "proposed": lambda: self.add(3, "Tea.", status="proposed"), "renamed": lambda: self.file(2).rename(self.file("002-y.md")), "record gone": lambda: (self.at / "docs/now/002-x.json").unlink()}.items():
             with self.subTest(name):
                 begin(); harm(); was = self.all_files()
@@ -481,9 +482,179 @@ class Command(Base):
         self.assertEqual(done.returncode, 2); self.assertIn("but 1 still to check", done.stdout); self.assertEqual(self.calls(), 2); self.assertNotIn("No older decision", done.stdout)
 
     def test_only_one_file_starts_a_model(self):
-        starts = [str(f.relative_to(ROOT)) for f in (ROOT / "src").rglob("*.py") if any(a in f.read_text() for a in ('"claude"', '"codex"', '"cortex"')) and "Popen" in f.read_text()]
+        starts = [str(f.relative_to(ROOT)) for f in (ROOT / "src").rglob("*.py") if any(a in f.read_text() for a in ('"claude"', '"codex"', '"cortex"')) and "Popen" in f.read_text().replace('Popen(["git"', "")]
         self.assertEqual(starts, [f"src/{NAME}/model.py"])
         self.assertEqual([f.name for f in (ROOT / "src").rglob("*.py") if "model.ask(" in f.read_text()], ["notice.py"])
+
+
+class ByHand(Base):
+    """Agents and people edit the files that kp makes. It never says checked for what the model did not see, and drops nothing without a word."""
+
+    def setUp(self):
+        super().setUp()
+        self.add(1, PAY); self.go(1); self.add(2, "Pay in 45 days."); self.go(2, part(1, "Pay by card.", "By card.", "Who pays late fees?")); self.add(3, "Tea."); self.go(3)
+        self.record = lambda n: self.at / f"docs/now/{n:03d}-x.json"
+        (self.top / "answer").write_text(json.dumps({"result": '{"changes": [], "answered": [], "line": "x"}'}))
+
+    git, commit = Branches.git, Branches.commit
+
+    def edit(self, file, old, new):
+        text = file.read_text(); self.assertIn(old, text); file.write_text(text.replace(old, new, 1))
+
+    def change(self, n, **what):
+        record = json.loads(self.record(n).read_text()); record.update(what); self.record(n).write_text(json.dumps(record, indent=1) + "\n")
+
+    def check(self):
+        done = self.run_it("--check"); return done.returncode, json.loads(done.stdout)
+
+    def stops(self, *words):
+        """Nothing is changed and nothing is asked, the words are shown, and --set-aside keeps them and goes on."""
+        was, calls = self.all_files(), self.calls(); self.assertEqual(self.check()[0], 1)
+        for how in ((), ("--yes",), ("--rebuild",)):
+            done = self.plain(*how); self.assertEqual((done.returncode, self.calls()), (2, calls), done.stderr); self.assertEqual(self.all_files(), was)
+            for word in (*words, "Nothing was changed", "docs/adr/", "--set-aside"):
+                self.assertIn(word, done.stderr)
+        done = self.plain("--set-aside"); self.assertNotEqual(done.returncode, 2, done.stderr); kept = (self.at / "docs/set-aside.md").read_text()
+        for word in words:
+            self.assertIn(word, kept)
+        seen = self.all_files(); self.plain("--set-aside"); self.assertEqual(self.all_files(), seen)
+
+    # what the model did not see is not called checked
+
+    def test_a_file_that_is_not_read_is_not_called_checked(self):
+        for name in ("eat-cake.md", "004-cake.markdown", "004-cake.txt", "4_cake.MD", "more/004-cake.md", "../decisions/004-cake.md"):
+            with self.subTest(name):
+                self.setUp(); file = self.at / "docs/adr" / name; file.parent.mkdir(exist_ok=True); file.write_text("# 4. Cake\n\nEat cake.\n")
+                code, got = self.check(); self.assertEqual((code, len(got["not_read"])), (1, 1)); done = self.plain("--yes"); self.assertEqual(done.returncode, 1); self.assertEqual(self.calls(), 3)
+        self.setUp(); (self.at / "docs/adr/img").mkdir(); (self.at / "docs/adr/img/1.png").write_text("x"); (self.at / "docs/adr/img/notes.md").write_text("x"); (self.at / "docs/adr/README.md").write_text("x"); self.assertEqual(self.check()[0], 0)
+
+    def test_a_status_that_is_not_understood_is_not_called_checked(self):
+        self.add(4, "Cake.", status="LGTM"); self.rebuild(); code, got = self.check(); self.assertEqual((code, got["not_read"]), (1, ["docs/adr/004-x.md"]))
+
+    def test_an_edited_fingerprint_does_not_count(self):
+        self.edit(self.file(3), "Tea.", "Coffee."); self.change(3, key=gather.load(self.at).adrs["003-x"].key)
+        self.assertEqual(self.rebuild()["to_check"], ["003-x.md"]); self.assertIn("edited in its record what was compared", self.page()); self.assertEqual(self.check()[0], 1)
+        self.setUp(); self.change(3, seen="00000000"); self.assertIn("003-x.md", self.rebuild()["to_check"])
+
+    def test_a_record_that_was_made_by_hand_does_not_count(self):
+        self.add(4, "Cake."); project = gather.load(self.at); keys = " ".join(a.key for n, a in project.adrs.items() if n != "004-x")
+        self.record(4).write_text(json.dumps({"key": project.adrs["004-x"].key, "line": "Cake", "changes": [], "after": None, "answered": [], "seen": keys}))
+        self.assertEqual(self.rebuild()["to_check"], ["004-x.md"]); self.assertIn("its record has no seal", self.page())
+
+    def test_an_edited_answer_counts_and_the_page_says_so(self):
+        self.change(3, line="Coffee"); self.assertEqual(self.rebuild()["to_check"], []); self.assertIn("- 003 Coffee", self.page()); self.assertIn("The answer about ADR-003 was edited by hand", self.page())
+
+    # what somebody wrote is not dropped
+
+    def test_a_fact_in_the_page(self):
+        self.edit(self.at / "docs/now.md", "- 003", "- The key rotates on Monday.\n- 003"); self.stops("The key rotates on Monday.")
+
+    def test_a_line_of_the_page_that_was_reworded(self):
+        self.edit(self.at / "docs/now.md", "line of 3", "green tea"); self.add(4, "Cake."); self.stops("- 003 green tea")
+
+    def test_a_fact_in_a_block(self):
+        self.edit(self.file(1), "<!-- /now -->", "Refunds take five days.\n\n<!-- /now -->"); self.stops("Refunds take five days.")
+
+    def test_a_mark_that_somebody_made(self):
+        self.edit(self.file(3), "## Status", f"{adr.OPEN}\n\n**Replaced by ADR-002.**\n\n{adr.CLOSE}\n\n## Status"); self.stops("**Replaced by ADR-002.**")
+
+    def test_a_note_in_a_record(self):
+        self.edit(self.record(3), "{", "{ remember the milk"); self.stops("remember the milk")
+        self.setUp(); self.change(3, note="remember the milk"); self.edit(self.file(3), "Tea.", "Coffee."); self.stops("remember the milk")
+        self.setUp(); self.change(3, note="remember the milk"); self.file(3).unlink(); self.stops("remember the milk")
+
+    def test_a_correction_that_no_longer_counts(self):
+        self.change(3, line="Coffee, said the owner"); self.rebuild(); self.edit(self.file(3), "Tea.", "Milk."); self.stops("Coffee, said the owner")
+
+    def test_what_belongs_to_nobody_here_is_left_alone(self):
+        (self.at / "docs/now/notes.md").write_text("x"); (self.at / "docs/now/extra.json").write_text('{"a": 1}'); self.rebuild(); self.assertEqual(self.check()[0], 0); self.assertTrue((self.at / "docs/now/extra.json").exists())
+
+    def test_what_kp_wrote_itself_never_stops_it(self):
+        """Also when nothing was committed in between, and when a line is only gone."""
+        self.edit(self.file(2), "45", "50"); self.rebuild(); self.edit(self.file(2), "50", "45"); self.rebuild(); self.file(2).unlink(); self.rebuild()
+        self.edit(self.at / "docs/now.md", "- 003 line of 3\n", ""); self.rebuild(); self.assertIn("- 003 line of 3", self.page()); (self.at / "docs/now.md").unlink(); self.rebuild()
+
+    def test_half_a_block(self):
+        for gone in (adr.OPEN, adr.CLOSE):
+            with self.subTest(gone):
+                self.setUp(); self.edit(self.file(1), gone + "\n", ""); was = self.all_files(); done = self.plain("--yes")
+                self.assertEqual((done.returncode, self.all_files()), (2, was)); self.assertIn("docs/adr/001-x.md has only one end of the block", done.stderr)
+
+    # two branches
+
+    def fork(self, a, b):
+        self.git("init", "-qb", "main"); self.commit("base"); self.git("checkout", "-qb", "a"); a(); self.commit("a"); self.git("checkout", "-q", "main"); self.git("checkout", "-qb", "b"); b(); self.commit("b")
+        self.git("merge", "a", ok=False); return self.git("diff", "--name-only", "--diff-filter=U").stdout.split()
+
+    def test_both_checked_the_same_words(self):
+        def one(line): return lambda: (self.add(4, "Cake."), self.go(4, line=line))
+        got = []
+        for order in (("one", "two"), ("two", "one")):
+            self.setUp(); self.assertIn("docs/now/004-x.json", self.fork(*map(one, order))); calls = self.calls()
+            done = self.plain(); self.assertEqual((done.returncode, self.calls()), (0, calls), done.stderr); self.assertIn("One was kept", done.stderr); self.assertEqual(self.check()[0], 0); got.append(self.page())
+        self.assertEqual(*got)                               # the same one, whoever merges
+
+    def test_the_answer_that_found_more_is_kept(self):
+        self.fork(lambda: (self.add(4, "Pay cash."), self.go(4)), lambda: (self.add(4, "Pay cash."), self.go(4, whole(2)))); self.rebuild(); self.assertIn("Replaced by ADR-004", self.adr(2))
+
+    def test_a_correction_wins_and_two_need_a_person(self):
+        def fix(line): return lambda: (self.change(3, line=line), self.rebuild())
+        self.fork(fix("one"), lambda: (self.change(1, line="other"), self.rebuild())); self.rebuild(); self.assertIn("- 003 one", self.page())
+        self.setUp(); self.fork(fix("one"), fix("two")); was = self.all_files(); done = self.plain(); self.assertEqual((done.returncode, self.all_files()), (2, was)); self.assertIn("corrected by hand in both branches", done.stderr)
+
+    def test_a_fact_in_a_page_with_a_conflict(self):
+        def page(): self.edit(self.at / "docs/now.md", "- 003", "- The key rotates on Monday.\n- 003")
+        files = self.fork(lambda: (self.add(4, "Cake."), self.go(4)), lambda: (self.add(5, "Milk."), self.go(5), page())); self.assertEqual(files, ["docs/now.md"]); self.stops("The key rotates on Monday.")
+
+    def test_a_page_that_git_merged_in_parts(self):
+        self.fork(lambda: (self.add(4, "Pay cash."), self.go(4, whole(2))), lambda: (self.add(5, "Milk."), self.go(5), self.add(6, "Maybe.", status="proposed"), self.rebuild()))
+        self.rebuild(); self.assertNotIn("<<<<", self.page())
+
+    # another version of kp
+
+    def old(self):
+        """The project as the first version left it: no seals."""
+        for file in (self.at / "docs/now").glob("*.json"):
+            record = json.loads(file.read_text()); [record.pop(k) for k in ("about", "saw", "said")]; file.write_text(json.dumps(record, indent=1) + "\n")
+        for file in (self.at / "docs/now.md", self.file(1)):
+            lines = [line for line in file.read_text().splitlines(True) if not line.startswith("<!-- seal")]; file.write_text("".join(lines).rstrip("\n") + "\n")
+
+    def test_a_project_of_the_first_version_is_taken_over_for_nothing(self):
+        self.old(); self.assertEqual(self.check()[0], 1); calls = self.calls(); done = self.plain(); self.assertEqual((done.returncode, self.calls()), (0, calls), done.stderr); self.assertEqual(self.check()[0], 0)
+        self.assertIn('"saw"', self.record(1).read_text())
+        self.setUp(); self.old(); self.git("init", "-qb", "main"); self.commit("old"); self.file(2).unlink(); self.rebuild()       # its own lines do not count as written by hand
+
+    def test_a_teammate_with_the_first_version(self):
+        """It leaves a record and a page without seals. The decision is checked again, and its line is not taken for something that a person wrote."""
+        self.add(4, "Cake."); self.go(4, line="cake"); record = json.loads(self.record(4).read_text()); [record.pop(k) for k in ("about", "saw", "said")]; self.record(4).write_text(json.dumps(record))
+        page = self.at / "docs/now.md"; page.write_text(page.read_text().rpartition("\n<!-- seal")[0]); calls = self.calls()
+        done = self.plain(); self.assertEqual((done.returncode, self.calls()), (1, calls), done.stderr); self.assertIn("or by an older kp", self.page()); self.assertEqual(self.plain("--yes").returncode, 0); self.assertEqual(self.check()[0], 0)
+
+    def test_a_project_of_a_newer_version(self):
+        text = self.page(); (self.at / "docs/now.md").write_text(text.replace("<!-- seal 2", "<!-- seal 3")); was = self.all_files()
+        for how in ("--check", "--yes"):
+            done = self.plain(how); self.assertEqual((done.returncode, self.all_files()), (2, was)); self.assertIn("newer kp than yours", done.stderr); self.assertIn("pull. Then", done.stderr)
+
+    # the status in the header
+
+    def test_a_status_in_the_header(self):
+        """Moving it there asks nothing, both styles are read, and two that disagree stop everything."""
+        self.add(4, "Cake."); self.go(4); file = self.file(4); old = file.read_text(); new = "---\nstatus: accepted\n---\n\n" + old.replace("## Status\n\naccepted\n\n", ""); self.assertNotEqual(old, new)
+        calls = self.calls(); file.write_text(new); self.assertEqual(self.plain().returncode, 0); self.assertEqual(self.plain("--check").returncode, 0); self.assertEqual(self.calls(), calls)
+        file.write_text(new.replace("status: accepted", "status: proposed")); self.plain(); self.assertEqual(gather.load(self.at).adrs[file.stem].status, "proposed")
+        file.write_text("---\nstatus: accepted\n---\n\n" + old.replace("## Status\n\naccepted", "## Status\n\nproposed")); was = self.all_files()
+        done = self.plain(); self.assertEqual(done.returncode, 2); self.assertIn("two states", done.stderr); self.assertIn("proposed", done.stderr); self.assertEqual(self.all_files(), was)
+
+    # what changed since
+
+    def test_what_changed_since_the_last_curate(self):
+        main = lambda *words, ok=0: (lambda done: (self.assertEqual(done.returncode, ok, done.stderr), done.stdout)[1])(subprocess.run([sys.executable, ROOT / "main", "changes", self.at, *words], capture_output=True, text=True))
+        main(ok=2)
+        self.git("init", "-qb", "main"); main("--json", ok=2); self.commit("base"); self.assertIn("Nothing changed since", main()); self.assertIn("has the number 004", main())
+        (self.at / "a.py").write_text("1"); self.commit("add a"); (self.at / "a.py").write_text("2"); (self.at / "b c.py").write_text("3"); was, calls = self.all_files(), self.calls()
+        got = json.loads(main("--json")); self.assertEqual((got["files"], got["new"], len(got["commits"]), got["next"]), (["A a.py"], ["b c.py"], 1, 4)); self.assertEqual((self.all_files(), self.calls()), (was, calls))
+        self.add(4, "Cake."); self.go(4); self.commit("decide"); self.assertEqual(json.loads(main("--json"))["files"], [])
+        (self.at / "docs/now.md").write_text(self.page().replace("<!-- seal 2", "<!-- seal 3")); main(ok=2)
 
 
 class Cost(Base):

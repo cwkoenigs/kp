@@ -22,8 +22,8 @@ WITHOUT = {
         ('return self.records.get(name, {}).get("key") == self.adrs[name].key', "return name in self.records"),
         ("for name in [n for n in project.records if n not in project.adrs]:", "for name in []:")]),
     "(d) one file for all records": ("Branches", [
-        ('write(project.root / RECORDS / f"{name}.json", json.dumps(record, indent=1, ensure_ascii=False) + "\\n")',
-         'write(project.root / RECORDS / f"{name}.json", json.dumps(record, indent=1, ensure_ascii=False) + "\\n"); (project.root / RECORDS / "all.txt").write_text("".join(f.read_text() for f in sorted((project.root / RECORDS).glob("*.json"))))')]),
+        ('write(project.root / RECORDS / f"{name}.json", record_text(stamped(record)))',
+         'write(project.root / RECORDS / f"{name}.json", record_text(stamped(record))); (project.root / RECORDS / "all.txt").write_text("".join(f.read_text() for f in sorted((project.root / RECORDS).glob("*.json"))))')]),
     "(d) conflicts over marks are left to people": ("Branches", [
         ("return ours if ours == theirs and", "return None if True else ours if ours == theirs and")]),
 }

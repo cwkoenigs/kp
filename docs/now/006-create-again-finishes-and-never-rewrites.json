@@ -1,8 +1,11 @@
 {
+ "about": "written by kp, do not edit",
  "key": "77559385",
  "line": "Repeating `core create` with the same name and type does only missing steps (environment, push check, first commit), never rewrites files, and refuses other folders.",
  "changes": [],
  "after": null,
  "answered": [],
- "seen": "75ab0612 7dacd7a5 84d96c40 a6918468 ffcac7c0"
+ "seen": "75ab0612 7dacd7a5 84d96c40 a6918468 ffcac7c0",
+ "saw": "67f69dec",
+ "said": "d97504b5"
 }

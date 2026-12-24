@@ -27,6 +27,7 @@ import tempfile
 from pathlib import Path
 
 from .. import NAME
+from ..generate.rules import put
 from ..generate.render import kinds, render
 
 HOOKS = ".githooks"
@@ -138,10 +139,7 @@ def place(dest: Path, files: dict[str, str]) -> None:
     aside = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", dir=dest.parent))
     try:
         for path, text in files.items():
-            file = aside / path
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(text, encoding="utf-8")
-            file.chmod(0o755 if text.startswith("#!") else 0o644)
+            put(aside / path, text)
         aside.chmod(0o755)
         os.rename(aside, dest)
     except BaseException:

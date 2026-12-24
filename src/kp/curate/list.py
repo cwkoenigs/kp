@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+from .. import NAME
 from .gather import Project, View, names, still_open
 from .notice import to_check
-
-PAGE = "docs/now.md"
+from .seal import sealed
 
 
 def page(project: Project, seen: View) -> str:
     """docs/now.md: what holds, what is not decided, what is only proposed, and what a person should look at."""
     adrs, folder = project.adrs, project.folder.relative_to(project.root)
-    out = ["# What is decided now", "", f"One line for each decision that holds. The details and the reason are in the file with that number in {folder}. Made from docs/now: do not edit.", ""]
+    out = ["# What is decided now", "", f"One line for each decision that holds. The details and the reason are in the file with that number in {folder}. Written by {NAME}, do not edit: what is new goes in a file there.", ""]
     for n, a in adrs.items():
         if a.status == "accepted" and seen.now(n).rest != "":
             state = seen.now(n)
@@ -27,4 +27,4 @@ def page(project: Project, seen: View) -> str:
             notes += [f"ADR-{a.label} says that it changes {names(project, missed)}, but the comparison found nothing."] if missed else []
     notes += project.notes
     out += ["", "## To look at", "", *(f"- {x}" for x in notes)] if notes else []
-    return "\n".join(out) + "\n"
+    return sealed("\n".join(out) + "\n")

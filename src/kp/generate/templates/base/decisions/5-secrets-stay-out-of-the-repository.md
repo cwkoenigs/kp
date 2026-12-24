@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. Secrets stay out of the repository
-
-## Status
-
-accepted
 
 ## Context
 

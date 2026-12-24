@@ -1,6 +1,6 @@
 {
- "digest": "f64f7860447c3ce9256f9943fab8732ee8aced83adc4ffa73326703e7e967c1d",
+ "digest": "b31f32b2ee4149b701caf4fca0abdb05ac366d3fbe89ab4e6972f96367bd947f",
  "by": "Claude, in a working session",
  "on": "2026-12-23",
- "how": "read all 7 decisions of this type together and found none that contradicts or changes another. Not read by a person, and not compared by curate."
+ "how": "read all 7 decisions of this type together again when their status moved into the header, and found none that contradicts or changes another. Not read by a person, and not compared by curate."
 }

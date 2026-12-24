@@ -1,8 +1,8 @@
+---
+status: accepted
+---
+
 # {{number}}. uv manages the environment
-
-## Status
-
-accepted
 
 ## Context
 

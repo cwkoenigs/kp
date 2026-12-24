@@ -63,8 +63,8 @@ class FromScratch(unittest.TestCase):
         self.assertIn("the push of an unchecked decision went through", self.try_it(1))
 
     def test_a_question_that_is_asked_again_is_caught(self):
-        self.broken("src/kp/curate/command.py", "    project, failed, costs, told = rebuild(root)",
-                    '    if (root / RECORDS / "090-tests-use-unittest.json").exists():\n        model.ask("### 1 Tests use pytest")\n    project, failed, costs, told = rebuild(root)')
+        self.broken("src/kp/curate/command.py", "    project, failed, costs, told = rebuild(root, how.set_aside)",
+                    '    if (root / RECORDS / "090-tests-use-unittest.json").exists():\n        model.ask("### 1 Tests use pytest")\n    project, failed, costs, told = rebuild(root, how.set_aside)')
         self.assertIn("the second pass made 2 requests", self.try_it(1))
 
     def test_a_second_create_that_restores_a_file_is_caught(self):
@@ -76,11 +76,11 @@ class FromScratch(unittest.TestCase):
         self.assertIn("kp curate without --yes ended with 0", self.try_it(1))
 
     def test_an_install_that_makes_its_link_again_is_caught(self):
-        self.broken("src/kp/install.py", "    if ours(link):\n        print(f\"{NAME} is installed", "    if ours(link):\n        link.unlink(); link.symlink_to(TARGET)\n        print(f\"{NAME} is installed")
+        self.broken("src/kp/setup/install.py", "    if ours(link):\n        print(f\"{NAME} is installed", "    if ours(link):\n        link.unlink(); link.symlink_to(TARGET)\n        print(f\"{NAME} is installed")
         self.assertIn("changed: home/.local/bin/kp (written again, with the same words)", self.try_it(1))
 
     def test_an_install_that_adds_no_skills_is_caught(self):
-        self.broken("src/kp/install.py", "return install(link) or add_skills()", "return install(link)")
+        self.broken("src/kp/setup/install.py", "return install(link) or add_skills()", "return install(link)")
         self.assertIn("is not the copy that was installed", self.try_it(1))
 
     def test_a_step_that_fails_proves_nothing(self):
