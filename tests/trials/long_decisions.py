@@ -37,7 +37,7 @@ def main():
     if not ask.yes:
         return print("Nothing was sent. Add --yes to send them.")
     answers = work / f"{way.replace(' ', '-')}.jsonl"
-    ways.run([(i, way, p, n) for i, _, p, n in some], ways.Purse(ask.purse or work / "purse", ask.limit), answers)
+    ways.run([(i, way, p, n) for i, _, p, n in some], ways.Purse(ask.purse or work / "purse", ask.limit), answers, size=5)
     got = {r["id"]: r for r in map(json.loads, answers.read_text().splitlines())}; found = total = false = lured = parts = right_part = 0
     for i, right, *_ in some:
         r = got.get(i)

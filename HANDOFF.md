@@ -17,7 +17,9 @@ A decision is a file in `docs/adr/`: a short one for a choice, a longer one for 
 | The skills update themselves, and stay as they are when anything is wrong | `tests/test_skills.py`, with repositories in temporary folders |
 | Agents and people edit the files that kp makes, on several branches, with an older kp or none | the class `ByHand` in `tests/test_curate.py` |
 | The 15 accepted decisions of kp itself, in two kinds | checked by the real Claude on 2026-12-23: 19 requests, $0.82. It found two texts here that were wrong, 011 and 013. They were corrected and checked again. Five marks are left, and each was read against the texts |
-| Small choices are settings, and the later value of a name counts without a model | the class `Kinds` in `tests/test_curate.py`. Nobody has scored how the real model reads a setting |
+| Small choices are settings, and the later value of a name counts without a model | the class `Kinds` in `tests/test_curate.py`. Two changed settings were found by the real model in the trial of long decisions |
+| Long architecture decisions | 20 made-up ones: 25 of 25 changes found, 5 false alarms where 1 was allowed, so it did not pass. `docs/trials/2026-12-23-long-decisions.md` |
+| One line for each decision instead of its text | nothing lost in 60, but dearer below about 16 standing decisions, and about 60 when the new one is long. kp does not do it. `docs/trials/2026-12-23-one-line.md` |
 | A request without the cache of Claude Code has the same text and settings, and costs $4 for a million tokens that go in, not $8 | the two requests caught on this machine by a server with a fixed answer on 2026-12-23, and one real request |
 | What the model is sent is what was sent when the program that kp came from was scored: 162 of 165 changes caught, 4 of 278 false alarms | the 443 requests of that score rebuilt on 2026-12-23, each the same to the byte, and its scorer run on kp with the recorded answers |
 | Curate writes the same as the program it came from | 565 saved decisions, no difference, on 2026-12-23. That comparison is not in this folder any more |
