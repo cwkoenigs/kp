@@ -188,6 +188,17 @@ def with_block(text: str, lines: list[str]) -> str:
     return text[:at] + eol + (eol * 2).join([OPEN, *lines, CLOSE]) + eol + text[at:]
 
 
+def blocks(text: str) -> list[list[str]]:
+    """The lines in each of our blocks. In a file that git left in conflict, those of both sides."""
+    whole = [re.sub(CONFLICT, lambda m: m[side], text, flags=S | M) for side in (1, 2)] if re.search(r"^<{7}", text, M) else [text]
+    return [[line.strip() for line in m.group().splitlines() if line.strip() and line.strip() not in (OPEN, CLOSE)] for one in whole for m in re.finditer(BLOCK, one, S)]
+
+
+def half_marked(text: str) -> bool:
+    """Is there one end of a block without the other? Then nobody can tell its lines from those of the author."""
+    return bool(re.search(r"^<!-- /?now\b", blank(FENCE, without_block(text)), M))
+
+
 def merged(text: str) -> str | None:
     """A file that git left with conflicts, when the two sides differ only in our block. None when people have to settle it."""
     if not re.search(r"^<{7}", text, M):

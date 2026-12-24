@@ -1,6 +1,6 @@
 # What is decided now
 
-One line for each decision that holds. The details and the reason are in the file with that number in docs/adr. Made from docs/now: do not edit.
+One line for each decision that holds. The details and the reason are in the file with that number in docs/adr. Written by kp, do not edit: what is new goes in a file there.
 
 - 001 Every project says what is true now in its own files: the model answers about one decision at a time, code writes marks, records and `docs/now.md`.
 - 002 The system creates, generates and curates one project and nothing else: no wiki, and nothing that works across projects.
@@ -9,3 +9,10 @@ One line for each decision that holds. The details and the reason are in the fil
 - 005 A new project's first decisions count as checked: templates ship them accepted with "by": "template" records while a review fits that exact set; no model is asked.
 - 006 Repeating `core create` with the same name and type does only missing steps (environment, push check, first commit), never rewrites files, and refuses other folders.
 - 007 Nothing is sent to a model without a yes: `core curate` states what the requests take and asks; `--yes` answers beforehand; unattended without it, nothing is sent.
+
+## Only proposed, not agreed
+
+- 008 Edits by hand are shown and kept
+- 009 A project tells every agent the rules
+
+<!-- seal 2 afd72671 -->

@@ -9,10 +9,15 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .adr import I, Adr, merged, order_of, read_adr, short_hash, without_block
+from .. import NAME
+from .adr import CONFLICT, I, M, S, Adr, half_marked, merged, order_of, read_adr, short_hash, without_block
+from .past import sides
+from .seal import FIELDS, newer, said, saw, stamped
 
 FOLDERS = ("docs/adr", "docs/adrs", "docs/decisions", "doc/adr")
 RECORDS = "docs/now"
+PAGE = "docs/now.md"
+TEXTS = (".md", ".markdown", ".mdx", ".txt", ".rst")
 BACKGROUND = r"\b(header|options?|alternatives?|considered|pros|references?|links?|more info\w*|title|context|problem|background|drivers?|history|notes?)\b"
 DECIDES = r"^\W*(?:the )?(?:decision|chosen|selected)\b(?!.*(?:driver|context|history|maker))|\boutcome\b"
 
@@ -27,6 +32,13 @@ class Project:
     records: dict = field(default_factory=dict)              # name -> what the model answered
     notes: list = field(default_factory=list)
     moved: dict = field(default_factory=dict)                # record -> its new name, or None when its decision is gone
+    unread: dict = field(default_factory=dict)               # file -> why nobody can say what it decides
+    doubt: dict = field(default_factory=dict)                # name -> why its record does not show that the model saw these words
+    damaged: dict = field(default_factory=dict)              # name -> the text of a record that cannot be read
+    dropped: dict = field(default_factory=dict)              # name -> a record that can be read and does not count
+    corrected: set = field(default_factory=set)              # the names whose answer somebody edited
+    settled: dict = field(default_factory=dict)              # name -> the record that its file should have
+    told: list = field(default_factory=list)                 # what was settled without asking anybody
 
     def fresh(self, name: str) -> bool:
         """Was this decision checked as it is worded now?"""
@@ -47,15 +59,21 @@ def load(root: Path) -> Project:
     if not folder:
         raise ValueError(f"no folder with decisions in {root}: looked for {', '.join(FOLDERS)}")
     project, adrs = Project(root, folder), []
+    if (root / PAGE).is_file() and newer((root / PAGE).read_text(encoding="utf-8", errors="replace")):
+        raise ValueError(f"this project was last curated with a newer {NAME} than yours, so nothing was changed. Update yours: run git pull in the folder where {NAME} is kept")
     for file in sorted(folder.glob("*.md")):
-        if re.fullmatch(r"(?:[\W_0]|adr|decision)*(?:template|readme|index)(?:[\W_]|adr|decision)*", file.stem, I):
+        if no_decision(file):
             continue
         text = merged(file.read_bytes().decode("utf-8", "surrogateescape"))
         if text is None:
             raise ValueError(f"{file.name} has a merge conflict in its own words. Settle it first; nothing was changed")
         if not order_of(file.stem):
             project.notes.append(f"{file.name} was not read: its name has no number.")
+            project.unread[file] = "its name has no number"
             continue
+        if half_marked(text):
+            raise ValueError(f"{file.relative_to(root)} has only one end of the block that {NAME} writes under a title, from <!-- now: ... --> to <!-- /now -->, so nothing was changed. "
+                             f"Delete that line and the lines of the block that are left: {NAME} writes them again")
         adrs.append(read_adr(file, without_block(text)))
     used = Counter(a.order[0] for a in adrs)
     for adr in sorted(adrs, key=lambda a: a.order):
@@ -63,15 +81,12 @@ def load(root: Path) -> Project:
         project.adrs[adr.name] = adr
         if adr.status == "unknown":
             project.notes.append(f"ADR-{adr.label} is not counted: its status \"{adr.says_status[:80]}\" was not understood.")
+            project.unread[adr.file] = f"its status \"{adr.says_status[:80]}\" is not accepted, proposed, rejected or superseded"
+    for file in elsewhere(root, folder):
+        project.unread[file] = f"only files such as {folder.relative_to(root)}/{file.stem.replace(' ', '-').lower()}.md are read"
     for number in sorted(n for n, times in used.items() if times > 1):
-        project.notes.append(f"{used[number]} files have the number {number:03d}. Until one gets another number, the last by name wins.")
-    for file in sorted((root / RECORDS).glob("*.json")):
-        with contextlib.suppress(ValueError, KeyError, TypeError, AttributeError):       # a damaged one counts as missing: the decision is checked again
-            record = json.loads(file.read_text(encoding="utf-8"))
-            for edit in [*record["changes"], *([record["after"]] if record.get("after") else [])]:
-                edit["rest"], edit["open"], edit["line"], edit["was"]
-            record["key"], record["line"], record["seen"].split(), [*record["answered"]]
-            project.records[file.stem] = record
+        project.notes.append(f"{used[number]} files have the number {number:03d}. Until one gets another number, the last by name wins. Rename one to the next free number.")
+    read_records(project)
     taken = {f.stem for f in (root / RECORDS).glob("*.json")}
     for name in [n for n in project.records if n not in project.adrs]:       # its decision was deleted, or has another name now
         record = project.records.pop(name)
@@ -83,14 +98,104 @@ def load(root: Path) -> Project:
     return project
 
 
+def no_decision(file: Path) -> bool:
+    """Is it a template, a readme or an index?"""
+    return bool(re.fullmatch(r"(?:[\W_0]|adr|decision)*(?:template|readme|index)(?:[\W_]|adr|decision)*", file.stem, I))
+
+
+def elsewhere(root: Path, folder: Path) -> list[Path]:
+    """Files that look like a decision and are not where, or not what, this program reads."""
+    others = {f.resolve() for f in (root / name for name in FOLDERS) if f.is_dir()}
+    return [file for place in sorted({folder.resolve(), *others}) for file in sorted(place.rglob("*"))
+            if file.is_file() and file.suffix.lower() in TEXTS and re.match(r"(?:ADR)?[-_ #]*\d", file.stem, I) and not no_decision(file) and not (file.parent == folder.resolve() and file.suffix == ".md")]
+
+
+def as_record(text: str) -> dict:
+    """The record in a text. ValueError when it is none."""
+    try:
+        record = json.loads(text)
+        for edit in [*record["changes"], *([record["after"]] if record.get("after") else [])]:
+            edit["rest"], edit["open"], edit["line"], edit["was"]
+        record["key"], record["line"], record["seen"].split(), [*record["answered"]]
+    except (KeyError, TypeError, AttributeError, ValueError):
+        raise ValueError("no record")
+    return record
+
+
+def read_records(project: Project) -> None:
+    """Every record that shows what the model saw. The others are kept aside with the reason, and their decision counts as unchecked."""
+    found, torn = {}, {}
+    for file in sorted((project.root / RECORDS).glob("*.json")):
+        text = file.read_text(encoding="utf-8", errors="replace")
+        if re.search(r"^<{7}", text, M):
+            torn[file.stem] = [*(re.sub(CONFLICT, lambda m: m[side], text, flags=S | M) for side in (1, 2)), *sides(project.root, f"{RECORDS}/{file.name}")]
+            continue
+        try:
+            found[file.stem] = as_record(text)
+        except ValueError:
+            project.damaged[file.stem] = text
+            project.doubt[file.stem] = "its record cannot be read"
+    page = project.root / PAGE
+    first = not any("saw" in r for r in found.values()) and not any('"saw"' in t for texts in torn.values() for t in texts) and not (page.is_file() and "<!-- seal " in page.read_text(encoding="utf-8", errors="replace"))
+    for name, texts in torn.items():
+        record = one_of(project, name, texts, first)
+        if record:
+            found[name] = project.settled[name] = record
+            project.told.append(f"{RECORDS}/{name}.json: both branches had an answer about these same words. One was kept, and nobody was asked.")
+        else:
+            project.doubt[name] = "its record has a merge conflict, and neither side is about these words"
+    for name, record in found.items():
+        if "saw" not in record and first:                    # a project from before there were seals: what it says is taken over once
+            record = project.settled[name] = stamped(record)
+        if record.get("saw") != saw(record):
+            project.dropped[name] = record
+            project.doubt[name] = "somebody edited in its record what was compared" if "saw" in record else f"its record has no seal: it was made by hand, or by an older {NAME}"
+            continue
+        if record.get("said") != said(record):
+            project.corrected.add(name)
+            if name in project.adrs and record["key"] == project.adrs[name].key:
+                project.notes.append(f"The answer about ADR-{project.adrs[name].label} was edited by hand, in {RECORDS}/{name}.json.")
+        project.records[name] = record
+
+
+def one_of(project: Project, name: str, texts: list[str], first: bool) -> dict | None:
+    """The record that counts when two branches each have one. The same one on both sides of a merge, whoever merges."""
+    good = {}
+    for text in texts:
+        with contextlib.suppress(ValueError):
+            record = as_record(text)
+            record = stamped(record) if first and "saw" not in record else record
+            if name in project.adrs and record["key"] == project.adrs[name].key and record.get("saw") == saw(record):
+                good[json.dumps(record, sort_keys=True)] = record
+    edited = [r for r in good.values() if r.get("said") != said(r)]
+    if len(edited) > 1:
+        raise ValueError(f"{RECORDS}/{name}.json was corrected by hand in both branches, in two ways. Keep one of them in that file; nothing was changed")
+    # What a person corrected comes first, then the one that met the most decisions, then the one that found the most.
+    return max([edited[0]] if edited else good.values(), key=lambda r: (len(r["seen"].split()), len(r["changes"]) + bool(r.get("after")), json.dumps(r, sort_keys=True)), default=None)
+
+
+def record_text(record: dict) -> str:
+    """A record as its file has it."""
+    return json.dumps(record, indent=1, ensure_ascii=False) + "\n"
+
+
+def written_in(record: dict) -> bool:
+    """Did somebody write more into it than an answer?"""
+    return bool(set(record) - FIELDS)
+
+
 def tidy(project: Project) -> None:
-    """Rename the record of a decision that has another name now, and remove that of one that is gone."""
+    """Rename the record of a decision that has another name now, remove that of one that is gone, and write what was settled."""
     folder = project.root / RECORDS
     for name, heir in project.moved.items():
         if heir:
             (folder / f"{name}.json").rename(folder / f"{heir}.json")
         else:
             (folder / f"{name}.json").unlink()
+    for name, record in project.settled.items():
+        name = project.moved.get(name, name)
+        if name:
+            write(folder / f"{name}.json", record_text(record))
     project.moved = {}
 
 

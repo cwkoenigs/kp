@@ -1,5 +1,8 @@
 {
  "description": "A minimal Python project.",
  "example": "uv run python -c 'import {{pkg}}; print({{pkg}}.__version__)'",
- "expected": "The import prints `{{tag}}`. Add your code under `src/{{pkg}}/` and its tests under `tests/`."
+ "expected": "The import prints `{{tag}}`. Add your code under `src/{{pkg}}/` and its tests under `tests/`.",
+ "links": {
+  ".agents/skills/{{command}}-changes": "../../.claude/skills/{{command}}-changes"
+ }
 }

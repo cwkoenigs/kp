@@ -14,7 +14,8 @@ A decision is a short file in `docs/adr/`. When a new one is written, a model is
 |---|---|
 | Install, create all six types, curate, push, and all of it again without a change | `skills/kp-from-scratch`, with a stand-in for the model |
 | A new agent finds kp from a plain request, builds, records a decision, changes one in part, and the next one follows it | `docs/trials/`, with the real Claude, one project |
-| The seven decisions of kp itself | checked by the real Claude |
+| Agents and people edit the files that kp makes, on several branches, with an older kp or none | the class `ByHand` in `tests/test_curate.py` |
+| The seven accepted decisions of kp itself | checked by the real Claude |
 | Curate writes the same as the program it came from | 565 saved decisions, no difference, on 2026-12-23. That comparison is not in this folder any more |
 | A refusal by Claude Code, Codex or Cortex Code is told in plain words, and nothing counts as checked | tests with stand-ins that use the programs' own words |
 
@@ -25,8 +26,13 @@ A decision is a short file in `docs/adr/`. When a new one is written, a model is
 - A real project with many decisions. The program this came from was scored on made-up projects.
 - A branch without the push check: then nothing is checked when you push it.
 
+- That a person or agent did not forge a seal on purpose. It is only visible in the diff.
+- `kp-changes` in the real Codex and Cortex Code: their folders for skills are from their documents, not from a run.
+- The words under `## Status`, a file's header and HTML comments are not sent to the model, so curate cannot notice a change there.
+
 ## What comes next
 
+0. Decisions 008 and 009 are proposed: how kp treats edits by hand, and what a teammate without kp does. The owner has not agreed to them yet, though the program does it already on this branch.
 1. The first real curate on the work machine, with its own agent.
 2. Decisions 003, 006 and 007 still say `core`, the name until 2026-12-23. Putting `kp` there means checking them again, for a few cents. Not done, because nobody has said yes to the price.
 3. If that account refuses unattended requests: let curate hand its question to the agent session that is open, and take the answer back through the same checks. Not built, and not decided.

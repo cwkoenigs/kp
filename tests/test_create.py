@@ -48,7 +48,7 @@ class Base(unittest.TestCase):
         return self.run_it(sys.executable, ROOT / "curate", at, *(words or ["--yes"]), **more)
 
     def files(self, at):
-        return {str(f.relative_to(at)): (f.read_bytes(), f.stat().st_mode) for f in at.rglob("*") if f.is_file() and ".git/" not in f"{f.relative_to(at)}"}
+        return {str(f.relative_to(at)): (os.readlink(f).encode(), 0) if f.is_symlink() else (f.read_bytes(), f.stat().st_mode) for f in at.rglob("*") if (f.is_file() or f.is_symlink()) and ".git/" not in f"{f.relative_to(at)}"}
 
     def model(self, **said):
         """A stand-in that counts how often it is asked."""
@@ -76,13 +76,33 @@ class Files(Base):
         for kind in KINDS:
             with self.subTest(kind):
                 at = self.top / f"b-{kind}"; self.create(at, kind, "--no-install", "--no-git"); was = self.files(at)
-                self.assertEqual(json.loads(self.curate(at, "--check", "--json").stdout), {"to_check": [], "out_of_date": []})
+                self.assertEqual(json.loads(self.curate(at, "--check", "--json").stdout), {"to_check": [], "out_of_date": [], "not_read": [], "by_hand": {}})
                 self.assertEqual(json.loads(self.curate(at, "--dry-run", "--json").stdout)["requests"], 0)
                 self.curate(at); self.assertEqual((self.calls(), self.files(at)), (0, was))
                 project = gather.load(at); self.assertEqual(project.notes, [])
                 self.assertGreaterEqual(len(project.adrs), 5); self.assertEqual({a.status for a in project.adrs.values()}, {"accepted"})
                 page = (at / "docs/now.md").read_text(); self.assertNotIn("To look at", page); self.assertEqual(page.count("\n- "), len(project.adrs))
                 self.assertIn("Read `docs/now.md` first", (at / "AGENTS.md").read_text())
+
+    def test_every_agent_finds_the_rules_and_the_skill(self):
+        """Claude Code, Cortex Code and Copilot read .claude/skills, Codex reads .agents/skills. One text, also after a clone."""
+        self.create("g", "base", "--no-install"); self.run_it("git", "clone", "-q", self.top / "g", "g2"); at = self.top / "g2"; skill = f"skills/{NAME}-changes/SKILL.md"
+        self.assertTrue((at / f".agents/skills/{NAME}-changes").is_symlink()); self.assertEqual((at / ".agents" / skill).read_text(), (at / ".claude" / skill).read_text())
+        self.assertTrue((at / ".claude" / skill).read_text().startswith(f"---\nname: {NAME}-changes\ndescription: \"")); self.assertIn(f"`{NAME}-changes`", (at / "AGENTS.md").read_text())
+        self.assertEqual((at / "CLAUDE.md").read_text(), "@AGENTS.md\n"); self.assertIn("`AGENTS.md`", (at / ".github/copilot-instructions.md").read_text())
+        for part in ("curate --changed", "curate --dry-run", "curate --yes", "curate"):
+            self.assertIn(f"{NAME} {part}", (at / ".claude" / skill).read_text())
+        for words in ("--changed", "--dry-run", "--check"):
+            self.curate(at, words)
+
+    def test_an_older_project_gets_them_and_keeps_its_own(self):
+        self.create("h", "base", "--no-install"); at = self.top / "h"; whole = self.files(at)
+        self.assertNotIn("Added", self.create("h", None, "--guidance").stdout); self.assertEqual(self.files(at), whole)
+        shutil.rmtree(at / ".agents"); shutil.rmtree(at / ".claude"); shutil.rmtree(at / ".github"); (at / "AGENTS.md").write_text("- My own rule.\n"); (at / "README.md").unlink(); was = self.files(at)
+        self.assertIn("Would add .claude/", self.create("h", None, "--guidance", "--dry-run").stdout); self.assertEqual(self.files(at), was)
+        said = self.create("h", None, "--guidance").stdout; self.assertIn("Left alone: AGENTS.md", said); self.assertIn("    -- My own rule.", said); self.assertIn("    +# Agent guidance for h", said)
+        now = self.files(at); self.assertEqual({p: now[p] for p in was}, was); self.assertEqual(set(whole) - set(now), {"README.md"}); self.assertTrue((at / f".agents/skills/{NAME}-changes").is_symlink())
+        (self.top / "own").mkdir(); done = self.create("own", None, "--guidance", ok=False); self.assertEqual((done.returncode, list((self.top / "own").iterdir())), (1, []))
 
     def test_each_type_has_the_decisions_of_its_own_layers(self):
         plain = {p for p in render.render("x", "base", "3.12") if p.startswith("docs/adr/")}

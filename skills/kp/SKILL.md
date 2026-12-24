@@ -23,6 +23,9 @@ kp curate --yes
 It asks a model once about each such decision, about two cents each, then marks the older ones and writes `docs/now.md`. Commit what it wrote.
 Without `--yes` it says what that takes and asks; with nobody there it sends nothing. `kp curate --check` asks nothing and names what is unchecked.
 
+If curate says that somebody wrote by hand in a file, show the person those lines, put what is a decision in `docs/adr/`, then run `kp curate --set-aside`.
+`kp create . --guidance` gives an older project the rules and the skill `kp-changes`, and leaves its own files alone.
+
 If `kp` is not found, run `install` in the folder that this skill is linked from, two above the real place of this file.
 If curate says that the model program is missing, not signed in or not allowed, tell the person what it said and stop: nothing was checked.
 

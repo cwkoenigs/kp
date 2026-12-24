@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .adr import with_block
 from .gather import Project, View, names, still_open
+from .seal import seal
 
 
 def marked(project: Project, seen: View) -> dict:
@@ -17,4 +18,5 @@ def block(project: Project, seen: View, name: str) -> list[str]:
         return []
     state, asked = seen.now(name), [q.text for q in still_open(project, seen) if q.of == name]
     first = [f"**Changed in part by {names(project, state.by)}.**", f"This still holds: {state.rest}"] if state.rest else [f"**Replaced by {names(project, state.by)}.**"]
-    return first + [f"Not decided: {text}" for text in asked]
+    lines = first + [f"Not decided: {text}" for text in asked]
+    return [*lines, seal("\n".join(lines))]

@@ -18,6 +18,7 @@ uv run pytest -q
 ## What is decided
 
 `docs/now.md` has one line for each decision that holds. After adding or changing one in `docs/adr/`, run `{{command}} curate`.
+`AGENTS.md` has the rules for any agent, and its skill `{{command}}-changes` finds choices that nobody wrote down.
 
 `.githooks/pre-push` checks that before a push. In a new clone, turn it on once:
 

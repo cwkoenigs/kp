@@ -1,8 +1,11 @@
 {
+ "about": "written by kp, do not edit",
  "key": "cecb3e4f",
  "line": "Nothing is sent to a model without a yes: `core curate` states what the requests take and asks; `--yes` answers beforehand; unattended without it, nothing is sent.",
  "changes": [],
  "after": null,
  "answered": [],
- "seen": "75ab0612 77559385 7dacd7a5 84d96c40 a6918468 ffcac7c0"
+ "seen": "75ab0612 77559385 7dacd7a5 84d96c40 a6918468 ffcac7c0",
+ "saw": "3c8cca27",
+ "said": "962a70c8"
 }

@@ -119,10 +119,39 @@ kp create ~/dev/my-tool --dry-run   list the files. Writes nothing
 kp curate --dry-run                 how many requests, and about what they cost. Sends nothing
 kp curate --yes                     without asking first, for an agent or a schedule
 kp curate --check                   what is unchecked or out of date. Exit 1 when there is something. Asks nothing
-kp curate --rebuild                 after a merge: make the marks and docs/now.md again. Asks nothing
+kp curate --rebuild                 make the marks and docs/now.md again. Asks nothing
+kp curate --changed                 what changed in the project since the last curate that was committed. Asks nothing
+kp curate --set-aside               move what somebody wrote in docs/now.md to docs/set-aside.md, and go on
 ```
 
-Curate writes `docs/now.md`, a marked block under the title of a decision that a later one changed, and one record for each decision in `docs/now/`. Commit all of it. To correct a wrong mark, edit or delete its entry in `docs/now/` and run `--rebuild`.
+Curate writes `docs/now.md`, a marked block under the title of a decision that a later one changed, and one record for each decision in `docs/now/`. Commit all of it. To correct a wrong mark, edit `changes` or `line` in its record in `docs/now/` and run `--rebuild`: the page then says that a person did.
+
+## When agents edit the files
+
+They will, and some have no kp. Decisions in `docs/adr/` are theirs to write. The rest is noticed:
+
+- **Written by hand in `docs/now.md`, a marked block or a record:** `kp curate` changes nothing, shows the lines, and says where they belong. `kp curate --set-aside` keeps them in `docs/set-aside.md` and goes on.
+- **A merge conflict in these files:** run `kp curate` once. It asks the model only when two decisions never met.
+- **A file in `docs/adr/` that cannot be read as a decision:** it is named, and nothing is called checked until it is mended.
+- **No kp on that machine:** the agent writes the decision and says that it is unchecked. The next one with kp checks it.
+
+Each file that kp makes ends with a seal, so an edit is seen. It is no lock: somebody who makes a seal on purpose can pass off a decision as checked. Words under `## Status`, in the header of a file or in an HTML comment are not sent to the model, so nothing that matters belongs there.
+
+In a project, ask your agent for `kp-changes`: it looks at what changed, writes down choices that nobody recorded, has them checked after your yes, and says what is true now.
+
+## A project that an earlier kp made
+
+Update kp for everybody at the same time: the first version does not know seals, and the two would undo each other's `docs/now.md`. Then once, in the project:
+
+```bash
+kp create . --guidance
+```
+
+```bash
+kp curate
+```
+
+The first adds the skill and the other files for agents that are missing. It leaves yours alone, and shows what a new `AGENTS.md` and push check would say, so you or your agent can take that over. The second adds the seals and asks no model for what was checked before. Commit both.
 
 ## Where it runs, and what it needs from the network
 

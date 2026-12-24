@@ -9,7 +9,8 @@ Install it from the folder where the program is kept. This project was made with
 
     "{{program}}/install"
 
-To push without the check: git push --no-verify
+If that folder is not on this machine, ask whoever made this project for it. To push all the same, say in the pull request
+that the decisions are unchecked, and use: git push --no-verify
 END
     exit 1
 fi

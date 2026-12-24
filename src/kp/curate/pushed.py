@@ -8,13 +8,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .gather import FOLDERS, RECORDS
-from .list import PAGE
+from .gather import FOLDERS, PAGE, RECORDS
 
 
-def git(*words: str, given: bytes = b"") -> bytes:
-    """Ask Git about the repository that is being pushed. It only reads. The GIT_ variables that a hook gets say which one that is."""
-    done = subprocess.run(["git", *words], input=given, capture_output=True, env={**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"})
+def git(*words: str, given: bytes = b"", at: Path | None = None) -> bytes:
+    """Ask Git about the repository in a folder, or else the one that is being pushed. It only reads. The GIT_ variables that a hook gets say which one that is."""
+    done = subprocess.run(["git", *(["-C", str(at)] if at else []), *words], input=given, capture_output=True, env={**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"})
     if done.returncode:
         raise ValueError(f"git {words[0]} failed: {done.stderr.decode(errors='replace').strip()}")
     return done.stdout
@@ -33,9 +32,9 @@ def outgoing(lines: str) -> dict[str, list[str]]:
 
 
 @contextlib.contextmanager
-def tree(commit: str):
+def tree(commit: str, at: Path | None = None):
     """The files about decisions as they are in a commit. None when it has none."""
-    listed = git("ls-tree", "-r", "-z", "--full-tree", commit) if git("cat-file", "-t", commit).strip() in (b"commit", b"tree") else b""
+    listed = git("ls-tree", "-r", "-z", "--full-tree", commit, at=at) if git("cat-file", "-t", commit, at=at).strip() in (b"commit", b"tree") else b""
     found = []
     for entry in filter(None, listed.split(b"\0")):
         about, _, name = entry.partition(b"\t")
@@ -48,7 +47,7 @@ def tree(commit: str):
     if not found:
         yield None
         return
-    data = git("cat-file", "--batch", given="".join(f"{key}\n" for _, key in found).encode())
+    data = git("cat-file", "--batch", given="".join(f"{key}\n" for _, key in found).encode(), at=at)
     with tempfile.TemporaryDirectory(prefix="pushed.") as hold:
         root, at = Path(hold).resolve(), 0
         for path, key in found:
