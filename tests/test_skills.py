@@ -77,6 +77,10 @@ class Updates(unittest.TestCase):
         mine = self.home / ".claude/skills" / MAIN; mine.mkdir(parents=True); (mine / "SKILL.md").write_text("mine"); self.assertIn(str(mine), self.setup(code=1).stderr); self.assertEqual((mine / "SKILL.md").read_text(), "mine")
         self.setup("--uninstall"); self.assertEqual((mine / "SKILL.md").read_text(), "mine")
 
+    def test_the_old_link_goes_also_when_a_folder_was_left_there(self):
+        kit = self.top / "kit"; shutil.copytree(ROOT, kit, ignore=shutil.ignore_patterns(".git", ".cache", "tests")); (kit / "skills" / MAIN / "tests").mkdir(parents=True); old = self.home / ".claude/skills" / MAIN; old.parent.mkdir(); old.symlink_to(kit / "skills" / MAIN)
+        done = subprocess.run([kit / "install"], env=self.env, capture_output=True, text=True); self.assertEqual(done.returncode, 0, done.stderr); self.assertIn("First.", self.words())
+
     def test_nothing_happens_before_setup_or_without_an_address(self):
         at = self.make("p", "base"); self.kp("curate", at=at); self.assertEqual((self.data.exists(), self.questions()), (False, 0)); self.assertEqual(self.setup(KP_SKILLS_FROM="").stderr.count("not updated"), 0); self.assertEqual(self.questions(), 0)
 
