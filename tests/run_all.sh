@@ -9,6 +9,7 @@ for c in $create; do ( python3 test_create.py $c > "$out/$c" 2>&1; echo $? > "$o
 for c in $curate $create; do [ "$(cat "$out/$c.code")" = 0 ] || { bad=1; cat "$out/$c"; }; echo "$c: $(grep '^Ran' "$out/$c"), $(tail -1 "$out/$c")"; done
 python3 test_adopt.py > "$out/adopt" 2>&1 || { bad=1; cat "$out/adopt"; }; echo "Adopt: $(grep '^Ran' "$out/adopt"), $(tail -1 "$out/adopt")"
 python3 test_get.py > "$out/get" 2>&1 || { bad=1; cat "$out/get"; }; echo "Get: $(grep '^Ran' "$out/get"), $(tail -1 "$out/get")"
+python3 test_take_over.py > "$out/take" 2>&1 || { bad=1; cat "$out/take"; }; echo "Take over: $(grep '^Ran' "$out/take"), $(tail -1 "$out/take")"
 python3 test_skills.py > "$out/skills" 2>&1 || { bad=1; cat "$out/skills"; }; echo "Skills: $(grep '^Ran' "$out/skills"), $(tail -1 "$out/skills")"
 python3 without_the_fix.py || bad=1
 cd ../skills/kp-from-scratch/tests || exit 1           # on the last commit: a good kp passes, one broken on purpose does not

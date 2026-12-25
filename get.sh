@@ -2,6 +2,7 @@
 # Install kp, or update it, with one line. Safe to run again.
 #
 #   curl -fsSL https://raw.githubusercontent.com/cwkoenigs/kp/main/get.sh | sh
+#   sh kp/get.sh                                                                                 from a clone, which is then the copy in use
 #   curl -fsSL https://raw.githubusercontent.com/cwkoenigs/kp/main/get.sh | KP_AGENT=cortex sh      always ask this agent: claude, codex or cortex
 #
 # It puts kp in ~/dev/kp, or updates the copy that you use already, and links the command and its skills. It adds a line to the
@@ -20,7 +21,11 @@ main() {
 
     folder=$HOME/dev/kp                                    # or the copy that the command leads to already
     if [ -L "$bin/kp" ] && [ -f "$bin/kp" ]; then folder=$(python3 -c 'import os, sys; print(os.path.dirname(os.path.realpath(sys.argv[1])))' "$bin/kp"); fi
-    if [ -d "$folder/.git" ] && [ -d "$folder/src/kp" ]; then
+    here=$(CDPATH='' cd "$(dirname "$0")" && pwd -P)
+    if [ "$(basename "$0")" = get.sh ] && [ -d "$here/src/kp" ]; then      # started from a clone: use that one, as it is
+        [ "$folder" = "$here" ] || [ ! -L "$bin/kp" ] || [ ! -d "$folder/src/kp" ] || { "$folder/install" --uninstall </dev/null >/dev/null; echo "The command led to $folder. Now it leads to $here."; }
+        folder=$here
+    elif [ -d "$folder/.git" ] && [ -d "$folder/src/kp" ]; then
         branch=$(git -C "$folder" symbolic-ref -q --short HEAD || echo none)
         [ "$branch" = main ] || stop "$folder is on the branch $branch, not on main, so it was left alone. To go back:  git -C $folder switch main"
         said=$(GIT_TERMINAL_PROMPT=0 git -C "$folder" pull -q --ff-only origin main 2>&1) || stop "$folder could not be updated: $said"

@@ -15,6 +15,7 @@ A decision is a file in `docs/adr/`: a short one for a choice, a longer one for 
 | Install, create all six types, curate, push, and all of it again without a change | `skills/kp-from-scratch`, with a stand-in for the model |
 | A new agent finds kp from a plain request, builds, records a decision, changes one in part, and the next one follows it | `docs/trials/`, with the real Claude, one project |
 | One line installs kp from nothing, finds the agent, and a second run changes nothing | `tests/test_get.py`, with a home folder of its own and no network |
+| The three repositories move to another Git server with one script | `tests/test_take_over.py`, with a folder as the server |
 | A project that exists already is adopted: only files are added, and other rules, hooks and decisions stay | `tests/test_adopt.py`, on made-up projects |
 | The skills update themselves, and stay as they are when anything is wrong | `tests/test_skills.py`, with repositories in temporary folders |
 | Agents and people edit the files that kp makes, on several branches, with an older kp or none | the class `ByHand` in `tests/test_curate.py` |

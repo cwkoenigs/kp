@@ -16,6 +16,18 @@ It puts kp in `~/dev/kp`, the command in `~/.local/bin`, and links its skills fo
 
 Where that address cannot be reached: clone this repository, or `kp.bundle`, to `~/dev/kp`, and run `~/dev/kp/install`. `~/dev/kp/install --uninstall` takes the command and its skills away.
 
+## Move it to your own Git server
+
+Make an empty repository with the same name for each on your server. Clone them beside each other, and run one script. It asks for the new address, replaces the old one everywhere, begins each repository with a commit of your own, pushes them, and installs that kp. `ideas` can be left out.
+
+```bash
+git clone https://github.com/cwkoenigs/kp.git
+git clone https://github.com/cwkoenigs/ds-skills.git
+kp/take-over
+```
+
+`kp/take-over --keep-history` keeps the commits so far.
+
 ## Choose who answers
 
 kp asks the first of Claude Code, Codex and Cortex Code that is on your machine, and says which before it asks. To always ask the same one, name it when you install, or put `export KP_AGENT=cortex` in the profile of your shell:
