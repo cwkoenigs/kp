@@ -49,6 +49,10 @@ class TakeOver(test_get.Get):
     def test_a_repository_that_began_with_a_readme(self):
         at = self.mine["kp"]; (at / "README.md").write_text("template"); self.git("add", "-A", at=at); self.git("commit", "-qm", "first", at=at); self.git("push", "-q", "origin", "main", at=at); self.take(); self.assertEqual(self.git("rev-list", "--count", "HEAD", at=at), "2"); self.assertIn("# kp", (at / "README.md").read_text())
 
+    def test_a_repository_that_began_on_another_branch(self):
+        at = self.mine["kp"]; self.git("checkout", "-q", "-b", "master", at=at); (at / "README.md").write_text("x"); self.git("add", "-A", at=at); self.git("commit", "-qm", "first", at=at); self.git("push", "-q", "origin", "master", at=at)
+        said = self.take(1); self.assertIn("on the branch master, and kp needs main", said); line = next(l for l in said.splitlines() if l.startswith("  git -C")); self.assertEqual(subprocess.run(["sh", "-c", line], env=self.env, capture_output=True).returncode, 0); self.take(); self.assertEqual(self.git("rev-list", "--count", "HEAD", at=at), "2")
+
     def test_over_a_kp_that_is_installed_already(self):
         self.get(KP_SKILLS_FROM=str(self.at / "ds-skills")); self.assertIn("Now it leads to", self.take()); self.assertEqual(self.link.resolve(), self.mine["kp"] / "main"); self.assertTrue(self.kp.exists())
 

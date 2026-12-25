@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 
 from . import NAME, VERSION
@@ -11,7 +12,7 @@ HERE = Path(__file__).resolve().parents[2]
 
 def update() -> str:
     """How to get a newer program."""
-    return f"run: git -C {HERE} pull"
+    return f"run: git -C {shlex.quote(str(HERE))} pull"
 
 
 def main() -> int:
