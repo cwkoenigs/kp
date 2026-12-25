@@ -12,9 +12,21 @@ Paste this in a terminal:
 curl -fsSL https://raw.githubusercontent.com/cwkoenigs/kp/main/get.sh | sh
 ```
 
-It puts kp in `~/dev/kp`, the command in `~/.local/bin`, and links its skills for Claude Code, Codex and Cortex Code. It gets `uv` when that is missing, and adds a line to the profile of your shell when `kp` would not be found. Nothing that it did not put there is replaced, and a second run only updates. You need Git, Python 3.9 or later (on a Mac, Apple's command line tools have both), and one signed-in program that asks a model: Claude Code, Codex or Cortex Code.
+It puts kp in `~/dev/kp`, or uses the clone that you start it from, the command in `~/.local/bin`, and links its skills for Claude Code, Codex and Cortex Code. It gets `uv` when that is missing, and adds a line to the profile of your shell when `kp` would not be found. Nothing that it did not put there is replaced, and a second run only updates. You need Git, Python 3.9 or later (on a Mac, Apple's command line tools have both), and one signed-in program that asks a model: Claude Code, Codex or Cortex Code.
 
 Where that address cannot be reached: clone this repository, or `kp.bundle`, to `~/dev/kp`, and run `~/dev/kp/install`. `~/dev/kp/install --uninstall` takes the command and its skills away.
+
+## Move it to your own Git server
+
+Make an empty repository with the same name for each on your server. Clone them beside each other, and run one script. It asks for the new address, replaces the old one everywhere, begins each repository with a commit of your own, pushes them, and installs that kp. `ideas` can be left out.
+
+```bash
+git clone https://github.com/cwkoenigs/kp.git
+git clone https://github.com/cwkoenigs/ds-skills.git
+kp/take-over
+```
+
+`kp/take-over --keep-history` keeps the commits so far.
 
 ## Choose who answers
 
@@ -163,7 +175,7 @@ They are in a repository of their own, `ds-skills`, and a project only points to
 
 **Whoever can push to that repository changes what your agents do.** When others work on it, let changes in only after a review, and forbid force pushes.
 
-To update kp itself, paste the line under "Install, or update" again.
+To update kp itself, run `sh get.sh` in its folder, or paste the line under "Install, or update" again.
 
 ## A project that an earlier kp made
 
