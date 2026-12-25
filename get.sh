@@ -36,12 +36,14 @@ main() {
         echo "Getting uv, from astral.sh."
         (curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh) >/dev/null 2>&1 && command -v uv >/dev/null 2>&1 || echo "uv could not be installed. Only kp create needs it: https://docs.astral.sh/uv"
     fi
-    done=0; "$folder/install" </dev/null || done=$?
+    done=0; said=$("$folder/install" </dev/null 2>&1) || done=$?
+    [ $done = 0 ] || printf '%s\n' "$said" >&2
     [ -x "$bin/kp" ] || exit $done
-    case ":$before:" in *":$bin:"*) ;; *) add '.local/bin' 'export PATH="$HOME/.local/bin:$PATH"';; esac
+    case ":$before:" in *":$bin:"*) ;; *) add '\.local/bin' 'export PATH="$HOME/.local/bin:$PATH"';; esac
     [ -z "${KP_AGENT:-}" ] || add "export KP_AGENT=$KP_AGENT" "export KP_AGENT=$KP_AGENT"
 
-    echo
+    case $said in *"works without them"*) echo "The skills for your agent could not be fetched yet. kp works without them. To try again later:  kp setup";; esac
+    case $said in *"No agent was found"*) echo "Claude Code, Codex and Cortex Code were not found. Install one of them, and run:  kp setup";; esac
     "$bin/kp" version | sed 's/\. .*/ is ready./'
     echo "Next: ${new:+open a new terminal, }go to your project's folder, and run:  kp adopt"
     exit $done
@@ -49,11 +51,11 @@ main() {
 
 stop() { echo "$1 Nothing else was changed." >&2; exit 2; }
 
-# The profile gets a line at its end, unless it has the words already.
+# The profile gets a line at its end, unless a line that is no comment has the words already.
 add() {
     case ${SHELL:-} in */zsh) file=${ZDOTDIR:-$HOME}/.zshrc;; */bash) file=$HOME/.bashrc; [ "$(uname)" != Darwin ] || file=$HOME/.bash_profile;; *) echo "Add this line to the profile of your shell:  $2"; return;; esac
     new=yes
-    if ! grep -qsF "$1" "$file"; then printf '\n%s\n' "$2" >> "$file"; echo "Added to $file:  $2"; fi
+    if ! grep -qs "^[^#]*$1" "$file"; then printf '\n%s\n' "$2" >> "$file"; echo "Added to $file:  $2"; fi
 }
 
 new=

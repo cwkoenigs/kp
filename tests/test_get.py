@@ -18,7 +18,7 @@ class Get(unittest.TestCase):
         hold = tempfile.TemporaryDirectory(); self.addCleanup(hold.cleanup); self.top = Path(hold.name).resolve(); self.home = self.top / "home"; self.home.mkdir(); self.bin = self.top / "bin"; self.bin.mkdir()
         work = self.top / "work"; shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns(".git", ".cache", ".venv", "__pycache__")); self.work = work
         (self.bin / "python3").symlink_to(sys.executable); self.tool("uv", "exit 0")
-        self.env = {"HOME": str(self.home), "SHELL": "/bin/zsh", "PATH": f"{self.bin}:/usr/bin:/bin", "KP_FROM": str(work), "KP_SKILLS_FROM": "", "GIT_CONFIG_NOSYSTEM": "1",
+        self.env = {"HOME": str(self.home), "SHELL": "/bin/zsh", "PATH": f"{self.bin}:/usr/bin:/bin", "KP_FROM": str(work), "KP_SKILLS_FROM": "", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "gc.auto", "GIT_CONFIG_VALUE_0": "0", "GIT_CONFIG_KEY_1": "maintenance.auto", "GIT_CONFIG_VALUE_1": "false",      # Git tidies up beside a clone that copies
                     **{f"GIT_{who}_{what}": "t@example.invalid" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}}
         self.git("init", "-q", "-b", "main"); self.commit(); self.kp = self.home / "dev/kp"; self.link = self.home / ".local/bin/kp"; self.profile = self.home / ".zshrc"
 
@@ -47,6 +47,12 @@ class Get(unittest.TestCase):
     def test_a_copy_that_is_elsewhere_is_the_one_that_is_updated(self):
         at = self.home / "mine/kp"; at.parent.mkdir(); self.git("clone", "-q", str(self.work), str(at)); self.link.parent.mkdir(parents=True); self.link.symlink_to(at / "main")
         (self.work / "new.txt").write_text("x"); self.commit(); self.get(); self.assertTrue((at / "new.txt").exists()); self.assertFalse(self.kp.exists())
+
+    def test_a_comment_in_the_profile_does_not_count(self):
+        self.profile.write_text("# once: ~/.local/bin\n"); self.get(); self.assertIn("\nexport PATH=", self.profile.read_text())
+
+    def test_skills_that_cannot_be_read_are_no_alarm(self):
+        said = self.get(KP_SKILLS_FROM=str(self.top / "none")); self.assertIn("kp works without them", said); self.assertNotIn("fatal", said); self.assertIn("is ready", said)
 
     def test_what_a_person_has_stays(self):
         self.profile.write_text("mine"); self.get(); self.assertTrue(self.profile.read_text().startswith("mine\n"))
