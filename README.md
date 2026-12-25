@@ -18,15 +18,13 @@ Where that address cannot be reached: clone this repository, or `kp.bundle`, to 
 
 ## Move it to your own Git server
 
-Make an empty repository with the same name for each on your server. Clone them beside each other, and run one script. It asks for the new address, replaces the old one everywhere, begins each repository with a commit of your own, pushes them, and installs that kp. `ideas` can be left out.
+Make an empty repository for kp and one for ds-skills on your server, and clone each to a folder, as you would for any project. Then paste this:
 
 ```bash
-git clone https://github.com/cwkoenigs/kp.git
-git clone https://github.com/cwkoenigs/ds-skills.git
-kp/take-over
+new=$(mktemp -d) && git clone -q https://github.com/cwkoenigs/kp.git "$new/kp" && "$new/kp/take-over"
 ```
 
-`kp/take-over --keep-history` keeps the commits so far.
+It asks for those folders and reads the addresses from them. It copies the files in without their history, replaces the old addresses by yours, commits, pushes, and installs the kp in your folder. `ideas` can go along or be left out.
 
 ## Choose who answers
 
