@@ -142,7 +142,7 @@ def result(project: Project, name: str) -> list[dict]:
 
 def agreed(about: dict) -> bool:
     """Ask the person before anything is sent. Nobody there is a no."""
-    print(f"This takes {in_words(about)}.", file=sys.stderr)
+    print(f"This takes {in_words(about)}. {model.PROGRAMS.get(model.AGENT, (model.AGENT,))[0]} is asked.", file=sys.stderr)
     if not sys.stdin.isatty():
         print("Nothing was asked. Run it again with --yes to go on.", file=sys.stderr)
         return False
