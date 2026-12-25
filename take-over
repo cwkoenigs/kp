@@ -86,10 +86,15 @@ def look(at: Path, owner: str) -> tuple[str, str]:
     there = subprocess.run(["git", "ls-remote", "--heads", address], stdout=subprocess.PIPE, text=True)
     if there.returncode:
         return "", f"leads to {address}, which could not be reached, see above"
-    heads = there.stdout.split()
+    heads = {name: commit for commit, name in (line.split() for line in there.stdout.splitlines())}
     here = git(at, "rev-parse", "-q", "--verify", "HEAD", ok=True)
-    if heads != ([here, "refs/heads/main"] if here else []) or here and git(at, "symbolic-ref", "-q", "--short", "HEAD", ok=True) != "main":
-        return "", f"leads to {address}, which has other commits or branches than main in this folder"
+    branch = git(at, "symbolic-ref", "-q", "--short", "HEAD", ok=True)
+    if here and branch and branch != "main" and heads == {f"refs/heads/{branch}": here}:
+        quoted = shlex.quote(str(at))
+        return "", (f"has its first commit on the branch {branch}, and kp needs main. Run this, then start again:\n"
+                    f"  git -C {quoted} branch -m main && git -C {quoted} push -u origin main\nAlso make main the default branch in the settings of the repository")
+    if heads and (not here or heads.get("refs/heads/main") != here or branch != "main") or here and not heads:
+        return "", f"leads to {address}, which does not hold the same commits as this folder. Clone it again to an empty folder"
     return address, ""
 
 
