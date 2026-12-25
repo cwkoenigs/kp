@@ -1,6 +1,6 @@
 """The one place where the system asks a model.
 
-Everything else is code. Which agent answers, and how, is set in the environment: AGENT (claude, codex or cortex), MODEL,
+Everything else is code. Which agent answers, and how, is set in the environment: AGENT (claude, codex or cortex; else the first of them that is here), MODEL,
 EFFORT and SECONDS, each with the name of the system in front, such as KP_AGENT.
 """
 
@@ -10,6 +10,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -23,7 +24,7 @@ def setting(name: str, usual: str) -> str:
     return os.environ.get(f"{NAME.upper()}_{name}", usual)
 
 
-AGENT = setting("AGENT", "claude")
+AGENT = setting("AGENT", "") or next((agent for agent in ("claude", "codex", "cortex") if shutil.which(agent)), "claude")      # the first that is on this machine
 MODEL = setting("MODEL", "opus" if AGENT == "claude" else "")
 EFFORT = setting("EFFORT", "medium")
 SECONDS = int(setting("SECONDS", "105"))

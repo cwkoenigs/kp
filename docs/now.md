@@ -27,5 +27,6 @@ One line for each decision that holds. The details and the reason are in the fil
 
 - 015 A decision names the older ones that it changes
 - 017 A project that exists already is adopted by adding only
+- 018 One line installs and updates kp
 
-<!-- seal 3 7594dd77 -->
+<!-- seal 3 7555efdf -->

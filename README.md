@@ -4,62 +4,24 @@ Creates a project, generates what goes in it, and curates its decisions so they 
 
 **This repository is its own example.** Its decisions are in [docs/adr](docs/adr), what holds today is in [docs/now.md](docs/now.md), and every decision so far is in [docs/history.md](docs/history.md). kp wrote the last two.
 
-## On a new Mac
+## Install, or update
 
-You need four things. Skip what you have.
-
-1. **Git and Python 3.9 or later.** Apple's command line tools have both:
-
-   ```bash
-   xcode-select --install
-   ```
-
-2. **uv**, which gets Python and the packages for each project, and **gh**, which signs you in to GitHub:
-
-   ```bash
-   brew install uv gh
-   ```
-
-   Without Homebrew: https://docs.astral.sh/uv/getting-started/installation/ and https://cli.github.com
-
-3. **One program that asks a model**, signed in: Claude Code, Codex or Cortex Code.
-
-4. **Your name for Git**, once:
-
-   ```bash
-   git config --global user.name "Your Name"
-   git config --global user.email "you@example.com"
-   ```
-
-Then get kp and install it. The repository is private, so sign in to GitHub first, with HTTPS, as somebody who may read it:
+Paste this in a terminal:
 
 ```bash
-gh auth login
+curl -fsSL https://raw.githubusercontent.com/cwkoenigs/kp/main/get.sh | sh
 ```
 
-```bash
-git clone https://github.com/cwkoenigs/kp.git ~/dev/kp
-```
+It puts kp in `~/dev/kp`, the command in `~/.local/bin`, and links its skills for Claude Code, Codex and Cortex Code. It gets `uv` when that is missing, and adds a line to the profile of your shell when `kp` would not be found. Nothing that it did not put there is replaced, and a second run only updates. You need Git, Python 3.9 or later (on a Mac, Apple's command line tools have both), and one signed-in program that asks a model: Claude Code, Codex or Cortex Code.
 
-Where GitHub cannot be reached, clone the single-file copy instead: `git clone kp.bundle ~/dev/kp`.
-
-```bash
-~/dev/kp/install
-```
-
-This puts the command `kp` in `~/.local/bin`, fetches its skills from their own repository, and links them for Claude Code, Codex and Cortex Code. It replaces nothing that it did not put there. `install --uninstall` takes them away. If it says that `~/.local/bin` is not on your PATH, add it and open a new terminal:
-
-```bash
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
-```
+Where that address cannot be reached: clone this repository, or `kp.bundle`, to `~/dev/kp`, and run `~/dev/kp/install`. `~/dev/kp/install --uninstall` takes the command and its skills away.
 
 ## Choose who answers
 
-Claude Code is asked unless you say otherwise. For another, put one of these lines in `~/.zshrc` and open a new terminal:
+kp asks the first of Claude Code, Codex and Cortex Code that is on your machine, and says which before it asks. To always ask the same one, name it when you install, or put `export KP_AGENT=cortex` in the profile of your shell:
 
-```text
-export KP_AGENT=codex
-export KP_AGENT=cortex
+```bash
+curl -fsSL https://raw.githubusercontent.com/cwkoenigs/kp/main/get.sh | KP_AGENT=cortex sh
 ```
 
 `KP_MODEL`, `KP_EFFORT` and `KP_SECONDS` change the model, how hard it thinks and how long it may take.
@@ -201,7 +163,7 @@ They are in a repository of their own, `ds-skills`, and a project only points to
 
 **Whoever can push to that repository changes what your agents do.** When others work on it, let changes in only after a review, and forbid force pushes.
 
-To update kp itself: `git -C ~/dev/kp pull`.
+To update kp itself, paste the line under "Install, or update" again.
 
 ## A project that an earlier kp made
 
