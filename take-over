@@ -7,7 +7,7 @@ Clone them beside each other, then run this from anywhere:
     kp/take-over ADDRESS          the same without the question, for example git@git.example.com:my-team
     --keep-history                keep the commits so far. Without it each repository begins with one commit of your own
 
-It replaces the old addresses in the files by the new ones removes the link to the old server, and then itself. Clones that are missing are left
+It replaces the old addresses in the files by the new ones, and removes the link to the old server, and then itself. Clones that are missing are left
 out, but not ds-skills. A clone with work that is not on the old server stops it before anything is changed. The old server is not touched.
 Exit 0 when all is done, 1 when nothing was changed, 2 when a step failed.
 """
@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+GONE = "(address removed)"
 ADDRESS = r"(https?://|ssh://|file://|/|[\w.-]+@[\w.-]+:)\S+"
 
 
@@ -56,15 +57,22 @@ def unsafe(at: Path) -> str:
     return ""
 
 
+def without(line: str) -> str:
+    """The line without the sentences that lost their address, since a command with a hole in it is worse than none."""
+    left = [part for part in re.split(r"(?<=[.!?]) ", line) if GONE not in part]
+    return " ".join(left) if left else line
+
+
 def renamed(text: str, owner: str, base: str, moved: list[str]) -> str:
     """The text with the new addresses. An address of the owner that did not move is taken out."""
     mine = "|".join(map(re.escape, moved))
     host = rf"(?:https://github\.com/|git@github\.com:){re.escape(owner)}"
-    text = re.sub(rf"curl -fsSL https://raw\.githubusercontent\.com/{re.escape(owner)}/kp/main/get\.sh \| ((?:KP_AGENT=\w+ )?)sh\b", lambda m: f"git clone {base}/kp.git && {m[1]}sh kp/get.sh", text)
+    text = re.sub(rf"curl -fsSL https://raw\.githubusercontent\.com/{re.escape(owner)}/kp/main/get\.sh \| ((?:KP_AGENT=\w+ )?)sh\b", lambda m: f"[ -d kp ] || git clone {base}/kp.git; {m[1]}sh kp/get.sh", text)
     text = re.sub(rf"{host}/({mine})\.git\b", lambda m: f"{base}/{m[1]}.git", text)
     text = re.sub(rf"{host}/({mine})(?![\w.-])", lambda m: f"{on_the_web(base)}/{m[1]}", text)
     text = re.sub(rf"(?m)^repo: \S*\b{re.escape(owner)}/\S*\n", "", text)                      # a project page works without it
-    text = re.sub(rf"(?:https?://|git@)[^\s)>\"'`]*\b{re.escape(owner)}\b[^\s)>\"'`]*", "(address removed)", text)
+    text = re.sub(rf"(?:https?://|git@)[^\s)>\"'`]*\b{re.escape(owner)}\b[^\s)>\"'`]*", GONE, text)
+    text = "\n".join(without(line) if GONE in line else line for line in text.split("\n"))
     return re.sub(rf"\b{re.escape(owner)}\b", split(base)[1] or "owner", text)
 
 
@@ -139,13 +147,13 @@ def main() -> int:
         print(f"ds-skills is not beside {HERE}, or not from {old}. Clone it there first:\n  git clone {old}/ds-skills.git {HERE.parent / 'ds-skills'}\nNothing was changed.", file=sys.stderr)
         return 1
     bad = [f"{at} {why}." for at in found.values() for why in [unsafe(at)] if why]
-    for who in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
-        if not bad and any(not git(at, "var", who, ok=True) for at in found.values()):
-            bad = ['Git does not know who you are. Run:\n  git config --global user.name "Your Name"\n  git config --global user.email "you@example.com"']
+    names, mails = ([git(at, "config", word, ok=True) for at in found.values()] for word in ("user.name", "user.email"))      # Git makes one up when it has none
+    if not all(names + mails):
+        bad += ['Git does not know who you are. Run:\n  git config --global user.name "Your Name"\n  git config --global user.email "you@example.com"']
     if bad:
         print("\n".join([*bad, "Nothing was changed."]), file=sys.stderr)
         return 1
-    print(f"Found: {', '.join(found)}, from {old}\nEach needs a repository with the same name on your server, empty and without a README. This script fills them.")
+    print(f"Found: {', '.join(found)}, from {old}\nEach needs a repository with the same name on your server, empty and without a README. This script fills them, with commits by {names[0]} <{mails[0]}>.")
     base = how.address or asked("New Git address, the part before /kp.git (such as git@git.example.com:my-team): ")
     base = split(base)[0] if split(base)[1] in found and re.search(r"\.git/?$", base) else base.rstrip("/")
     if not re.fullmatch(ADDRESS, base) or base == old:

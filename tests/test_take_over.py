@@ -10,16 +10,16 @@ import test_get
 from test_get import ROOT
 
 OLD = "https://github.com/cwkoenigs"
-PAGE = f"---\nkind: project\nrepo: {OLD}/{{}}\n---\n\nSee {OLD}/{{}} and `{OLD}/{{}}.git`.\n"
+PAGE = f"---\nkind: project\nrepo: {OLD}/{{}}\n---\n\nText. Run 3.12 `{OLD}/{{}}/raw`, then stop. More.\n\nSee {OLD}/{{}} and `{OLD}/{{}}.git`.\n"
 
 
 class TakeOver(test_get.Get):
     def setUp(self):
-        super().setUp(); self.at = self.top / "clones"; self.at.mkdir(); self.new = self.top / "srv/team"; self.new.mkdir(parents=True); self.tool("cortex", "exit 0"); self.env["PATH"] = self.env["PATH"].replace(str(self.bin), str(self.bin), 1); self.env.pop("KP_SKILLS_FROM")
+        super().setUp(); self.at = self.top / "clones"; self.at.mkdir(); self.new = self.top / "srv/team"; self.new.mkdir(parents=True); self.tool("cortex", "exit 0"); (self.home / ".gitconfig").write_text("[user]\nname = me\nemail = me@work.invalid\n"); self.env.pop("KP_SKILLS_FROM")
         shutil.copytree(self.work, self.at / "kp", ignore=shutil.ignore_patterns(".git"))
         skill = self.at / "ds-skills/skills/kp-changes/SKILL.md"; skill.parent.mkdir(parents=True); skill.write_text('---\nname: kp-changes\ndescription: "Use it."\nmetadata:\n  project-types: "all"\n  needs-kp: "2"\n---\n\n# x\n')
         for name in ("kp", "miki"):
-            page = self.at / f"ideas/wiki/{name}.md"; page.parent.mkdir(parents=True, exist_ok=True); page.write_text(PAGE.format(name, name, name))
+            page = self.at / f"ideas/wiki/{name}.md"; page.parent.mkdir(parents=True, exist_ok=True); page.write_text(PAGE.format(name, name, name, name))
         for name in ("kp", "ds-skills", "ideas"):
             at = self.at / name; self.git("init", "-q", "-b", "main", at=at); self.git("add", "-A", at=at); self.git("commit", "-qm", "old", at=at); self.git("remote", "add", "origin", f"{OLD}/{name}.git", at=at)
             self.git("update-ref", "refs/remotes/origin/main", "HEAD", at=at); self.git("init", "-q", "--bare", "-b", "main", str(self.new / f"{name}.git"))
@@ -39,7 +39,7 @@ class TakeOver(test_get.Get):
         for file in self.at.rglob("*"):
             if file.is_file() and ".git" not in file.relative_to(self.at).parts:
                 self.assertNotIn(b"cwkoenigs", file.read_bytes(), file)
-        self.assertIn(f"repo: {self.new}/kp\n", (self.at / "ideas/wiki/kp.md").read_text()); self.assertNotIn("repo:", (self.at / "ideas/wiki/miki.md").read_text())
+        self.assertIn(f"repo: {self.new}/kp\n", (self.at / "ideas/wiki/kp.md").read_text()); self.assertNotIn("repo:", (self.at / "ideas/wiki/miki.md").read_text()); self.assertIn("Text. More.", (self.at / "ideas/wiki/miki.md").read_text())
         self.assertEqual(self.link.resolve(), self.at / "kp/main"); self.assertIn("kp-changes", [p.name for p in (self.home / ".snowflake/cortex/skills").iterdir()]); self.assertFalse(self.kp.exists())
 
     def test_with_the_history(self):
@@ -53,6 +53,14 @@ class TakeOver(test_get.Get):
         self.git("push", "-q", str(self.new / "ideas.git"), "main", at=self.at / "ideas"); self.assertIn("is not empty", self.take(1)); self.assertEqual(self.state(), was)
         (self.at / "ideas/mine").write_text("x"); self.assertIn("not committed", self.take(1)); self.git("add", "-A", at=self.at / "ideas"); self.git("commit", "-qm", "mine", at=self.at / "ideas"); self.assertIn("this machine only", self.take(1))
         shutil.move(self.at / "ds-skills", self.top / "away"); self.assertIn("Clone it there first", self.take(1))
+
+    def test_the_line_in_the_readme_updates_the_clone(self):
+        self.take(); other = self.top / "other"; self.git("clone", "-q", str(self.new / "kp.git"), str(other)); (other / "new.txt").write_text("x"); self.git("add", "-A", at=other); self.git("commit", "-qm", "x", at=other); self.git("push", "-q", at=other)
+        line = next(l for l in (self.at / "kp/README.md").read_text().splitlines() if l.startswith("[ -d kp ]")); done = subprocess.run(["sh", "-c", line], cwd=self.at, env=self.env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr); self.assertTrue((self.at / "kp/new.txt").exists())
+
+    def test_git_has_to_know_who_you_are(self):
+        (self.home / ".gitconfig").unlink(); was = self.state(); self.assertIn("does not know who you are", self.take(1)); self.assertEqual(self.state(), was)
 
     def test_ideas_can_be_left_out(self):
         shutil.rmtree(self.at / "ideas"); self.take(); self.assertEqual(self.git("for-each-ref", at=self.new / "ideas.git"), "")
