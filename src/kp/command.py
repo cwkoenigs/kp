@@ -11,10 +11,13 @@ from .create import command as create
 from .curate import changed, settings
 from .curate import command as curate
 from .generate import rules
+from .menu import command as menu
+from .menu import projects, screen
 from .setup import guidance, install, skills
 
 HELP = f"""{NAME} creates a project from a template, and keeps what it says about its decisions true.
 
+  {NAME}                       in a terminal: a menu of all this, and of your projects
   {NAME} create PROJECT        make a project. It asks for the type, or give --type. Once more: finish what is missing
   {NAME} adopt [PROJECT]       look after a project that exists already. It only adds files. --dry-run says which
   {NAME} curate [PROJECT]      mark and list the decisions. Asks before it sends a new one to the model; --yes says yes
@@ -48,6 +51,8 @@ def begin(words: list[str]) -> None:
 def main() -> int:
     """Hand the other words to the part that was named."""
     parts, words = {"create": create, "adopt": adopt, "curate": curate, "changes": changed, "settings": settings, "guidance": guidance, "version": version, "skills": skills, "setup": install}, sys.argv[1:]
+    if not words and screen.able():
+        return menu.main()
     if not words or words[0] in ("-h", "--help", "help"):
         print(HELP)
         return 0
@@ -56,4 +61,8 @@ def main() -> int:
         return 2
     sys.argv = [f"{NAME} {words[0]}", *words[1:]]
     begin(words)
-    return parts[words[0]].main()
+    code = parts[words[0]].main()
+    if words[0] in ("create", "adopt", "curate") and sys.stdout.isatty():      # a person used it, so the menu offers it again
+        folder = next((Path(word).expanduser() for word in words[1:] if not word.startswith("-") and Path(word).expanduser().is_dir()), Path("."))
+        projects.note(folder)
+    return code

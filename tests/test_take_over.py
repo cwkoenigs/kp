@@ -61,6 +61,17 @@ class TakeOver(test_get.Get):
         done = subprocess.run(["sh", str(self.mine["kp"] / "get.sh")], env=self.env, capture_output=True, text=True); self.assertEqual(done.returncode, 0, done.stderr); self.assertTrue((self.mine["kp"] / "new.txt").exists())
         line = next(l for l in (other / "README.md").read_text().splitlines() if l.startswith("[ -d kp ]")); self.assertIn("our-kp.git kp; sh kp/get.sh", line)
 
+    def test_later_changes_come_in_beside_my_own(self):
+        self.take(); mine, here = self.mine["kp"], self.at / "kp"
+        def update(code=0):
+            done = subprocess.run([str(here / "take-over"), "--update"], cwd=self.top, env=self.env, capture_output=True, text=True); self.assertEqual(done.returncode, code, done.stdout + done.stderr); return done.stdout + done.stderr
+        self.assertIn("has everything already", update()); self.git("commit", "-q", "--amend", "-m", "Start of kp on our own server", at=mine); self.git("push", "-qf", "origin", "main", at=mine)      # as the first version of this script wrote it
+        (mine / "mine.txt").write_text("m"); self.git("add", "-A", at=mine); self.git("commit", "-qm", "mine", at=mine); self.git("push", "-q", "origin", "main", at=mine)
+        (here / "new.txt").write_text(f"{OLD}/kp"); (here / "old.txt").write_text("x"); self.git("add", "-A", at=here); self.git("commit", "-qm", "new", at=here); self.assertIn("Pushed to", update())
+        self.assertEqual((mine / "new.txt").read_text(), f"{self.top}/srv/team/our-kp"); self.assertTrue((mine / "mine.txt").exists()); self.assertFalse((mine / "take-over").exists()); self.assertEqual(self.git("status", "--porcelain", at=mine), ""); self.assertEqual(self.git("rev-parse", "HEAD", at=mine), self.git("rev-parse", "main", at=self.top / "srv/team/our-kp.git")); self.assertIn("has everything already", update())
+        self.git("rm", "-q", "old.txt", at=here); self.git("commit", "-qm", "less", at=here); update(); self.assertFalse((mine / "old.txt").exists())
+        (mine / "new.txt").write_text("mine"); self.assertIn("not committed", update(1)); self.git("commit", "-qam", "m", at=mine); self.git("push", "-q", "origin", "main", at=mine); was = self.git("rev-parse", "HEAD", at=mine); (here / "new.txt").write_text("other"); self.git("commit", "-qam", "o", at=here); self.assertIn("touch the same lines", update(1)); self.assertEqual(self.git("rev-parse", "HEAD", at=mine), was); self.assertEqual(self.git("status", "--porcelain", at=mine), "")
+
     def test_what_is_not_safe_changes_nothing(self):
         kp, skills, _ = self.mine.values(); plain = self.top / "plain"; plain.mkdir(); bare = self.top / "bare"; self.git("init", "-q", "-b", "main", str(bare)); full = self.top / "full"; shutil.copytree(kp, full); (full / "mine.py").write_text("x"); gone = self.top / "gone"; self.git("init", "-q", str(gone)); self.git("remote", "add", "origin", str(self.top / "none.git"), at=gone)
         was = self.state()

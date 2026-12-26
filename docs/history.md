@@ -22,5 +22,6 @@ What holds today is in now.md. Written by kp, do not edit.
 | 016 | 2026-12-23 | [Small choices are data](adr/016-small-choices-are-data.md) | choice | ADR-001 and ADR-012 | holds |
 | 017 | 2026-12-24 | [A project that exists already is adopted by adding only](adr/017-a-project-that-exists-is-only-added-to.md) | choice | - | proposed |
 | 018 | 2026-12-25 | [One line installs and updates kp](adr/018-one-line-installs-kp.md) | choice | - | proposed |
+| 019 | 2026-12-26 | [kp alone opens a menu](adr/019-kp-alone-opens-a-menu.md) | choice | - | proposed |
 
-<!-- seal 3 5b952dfa -->
+<!-- seal 3 3eede91f -->

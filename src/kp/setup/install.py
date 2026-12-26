@@ -81,9 +81,12 @@ def add_skills() -> int:
 
 
 def remove_skills() -> int:
-    """Remove the links that are ours, and the copy."""
+    """Remove the links that are ours, the copy, and the list of projects."""
     skills.unlink(SKILLS)
     skills.remove()
+    (skills.data().parent / "projects").unlink(missing_ok=True)      # where the menu notes them. The projects stay
+    if skills.data().parent.is_dir() and not any(skills.data().parent.iterdir()):
+        skills.data().parent.rmdir()
     return 0
 
 

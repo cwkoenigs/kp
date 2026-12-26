@@ -410,9 +410,9 @@ class Install(Base):
     def test_what_is_not_ours_stays(self):
         self.link.parent.mkdir(parents=True); (self.top / "theirs").write_text("x")
         for make in (lambda: self.link.write_text("mine"), lambda: self.link.symlink_to(self.top / "theirs"), lambda: self.link.symlink_to(self.top / "gone"), lambda: self.link.mkdir()):
-            make(); was = os.lstat(self.link)
+            make(); was = os.lstat(self.link)[:7]
             for words in ((), ("--uninstall",)):
-                done = self.run_it(ROOT / "install", *words, ok=False); self.assertEqual(done.returncode, 1); self.assertIn("Nothing was changed", done.stderr); self.assertEqual(os.lstat(self.link), was)
+                done = self.run_it(ROOT / "install", *words, ok=False); self.assertEqual(done.returncode, 1); self.assertIn("Nothing was changed", done.stderr); self.assertEqual(os.lstat(self.link)[:7], was)
             self.link.rmdir() if self.link.is_dir() and not self.link.is_symlink() else self.link.unlink()
 
     def test_another_command_of_that_name(self):

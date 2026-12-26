@@ -14,6 +14,7 @@ A decision is a file in `docs/adr/`: a short one for a choice, a longer one for 
 |---|---|
 | Install, create all six types, curate, push, and all of it again without a change | `skills/kp-from-scratch`, with a stand-in for the model |
 | A new agent finds kp from a plain request, builds, records a decision, changes one in part, and the next one follows it | `docs/trials/`, with the real Claude, one project |
+| `kp` alone opens a menu: every choice, every way out, a push that fails, a small window | `tests/test_menu.py`, in a terminal that the test makes |
 | One line installs kp from nothing, finds the agent, and a second run changes nothing | `tests/test_get.py`, with a home folder of its own and no network |
 | The three repositories go into folders of your own, each with its own Git server, with one script | `tests/test_take_over.py`, with folders as the server |
 | A project that exists already is adopted: only files are added, and other rules, hooks and decisions stay | `tests/test_adopt.py`, on made-up projects |
@@ -51,7 +52,7 @@ A decision is a file in `docs/adr/`: a short one for a choice, a longer one for 
 
 ## What was left out of ds-preview
 
-kp makes projects from nearly the same templates as an earlier program, ds-preview. It does not have its Snowflake deploy and promote, the Snowflake files of the `ml` type, its project browser, history, saved runs and menu, or its Python generators (`ds dev new`), which add a command, template or deploy step to ds-preview itself.
+kp makes projects from nearly the same templates as an earlier program, ds-preview. It does not have its Snowflake deploy and promote, the Snowflake files of the `ml` type, its deployment history or saved runs, or its Python generators (`ds dev new`), which add a command, template or deploy step to ds-preview itself.
 
 ## Another name
 
