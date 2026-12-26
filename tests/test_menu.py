@@ -73,26 +73,35 @@ class Terminal(unittest.TestCase):
 
     def use(self, *steps, at=None, words=(), code=0, size=(100, 40)):
         """Start it in a terminal. Each step is (what has to be on the screen, the keys to press then). Gives all that was written."""
-        child, end = pty.openpty(); fcntl.ioctl(end, termios.TIOCSWINSZ, struct.pack("HHHH", size[1], size[0], 0, 0)); was = termios.tcgetattr(end)
+        child, end = pty.openpty(); fcntl.ioctl(end, termios.TIOCSWINSZ, struct.pack("HHHH", size[1], size[0], 0, 0));
 
         def own():
             os.setsid(); fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-        run = subprocess.Popen([str(self.bin / NAME), *words], cwd=at or self.code, env=self.env, stdin=end, stdout=end, stderr=end, preexec_fn=own)
+        asks = 'stty -g; "$@"; code=$?; echo; stty -g; exit $code'      # a Mac closes the terminal with the program, so the terminal is compared from inside
+        run = subprocess.Popen(["sh", "-c", asks, "sh", str(self.bin / NAME), *words], cwd=at or self.code, env=self.env, stdin=end, stdout=end, stderr=end, preexec_fn=own); os.close(end)
         got, new = "", ""
+
+        def piece():
+            """What is there to read, or nothing once the program has ended: Linux says that with an error, a Mac with an empty answer."""
+            if not select.select([child], [], [], 0.05)[0]:
+                return ""
+            try:
+                return os.read(child, 65536).decode("utf-8", "replace")
+            except OSError:
+                return ""
 
         def more(until):
             nonlocal got, new
             limit = time.time() + 30
             while not until():
                 self.assertLess(time.time(), limit, f"not seen in time: {new[-1500:]}")
-                if select.select([child], [], [], 0.05)[0]:
-                    piece = os.read(child, 65536).decode("utf-8", "replace"); got += piece; new += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", piece)
+                read = piece(); got += read; new += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", read)
         for seen, keys in steps:
             more(lambda: seen in new); new = ""; os.write(child, keys.encode())
         more(lambda: run.poll() is not None)
-        while select.select([child], [], [], 0.05)[0]:
-            got += os.read(child, 65536).decode("utf-8", "replace")
-        self.assertEqual(termios.tcgetattr(end), was); os.close(end); os.close(child); self.assertEqual(run.returncode, code, got); self.assertEqual(got.count("\x1b[?1049h"), got.count("\x1b[?1049l")); return got
+        for read in iter(piece, ""):
+            got += read
+        os.close(child); lines = got.split(); self.assertEqual(lines[0], lines[-1], "the terminal is not as it was"); self.assertEqual(run.returncode, code, got); self.assertEqual(got.count("\x1b[?1049h"), got.count("\x1b[?1049l")); return got
 
     def test_without_a_terminal_it_is_the_help(self):
         self.assertIn(f"{NAME} create PROJECT", self.run_it()); self.env["TERM"] = "dumb"; self.assertIn(f"{NAME} create PROJECT", self.use())
