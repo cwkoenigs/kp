@@ -26,6 +26,14 @@ new=$(mktemp -d) && git clone -q https://github.com/cwkoenigs/kp.git "$new/kp" &
 
 It asks for those folders and reads the addresses from them. It copies the files in without their history, replaces the old addresses by yours, commits, pushes, and installs the kp in your folder. `ideas` can go along or be left out.
 
+## The menu
+
+```bash
+kp
+```
+
+It shows the project that you are in and how it stands, and does everything below with the arrow keys or by typing a few letters: make a project and put it on GitLab, open one in your agent, read what holds, check decisions, go to another project. It shows each command that it runs, so you can also type it. In a script or a pipe, `kp` prints its help.
+
 ## Choose who answers
 
 kp asks the first of Claude Code, Codex and Cortex Code that is on your machine, and says which before it asks. To always ask the same one, name it when you install, or put `export KP_AGENT=cortex` in the profile of your shell:

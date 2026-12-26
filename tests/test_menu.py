@@ -1,0 +1,135 @@
+"""The menu, in a terminal that is made here. No network and no model.
+
+    python3 tests/test_menu.py
+"""
+import fcntl
+import os
+import pty
+import re
+import select
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.dont_write_bytecode = True
+
+from kp import NAME  # noqa: E402
+from kp.menu import projects, screen  # noqa: E402
+
+UP, DOWN, ENTER, ESC = "\x1b[A", "\x1b[B", "\r", "\x1b"
+
+
+class Drawing(unittest.TestCase):
+    ROWS = [screen.Row(1, "Open", "start it", "Work"), screen.Row(2, "Reopen", "", "Work"), screen.Row(3, "What holds", "open pages " * 20, "Pages")]
+
+    def lines(self, size, at=0, typed="", rows=None):
+        os.environ["NO_COLOR"] = "1"; self.addCleanup(os.environ.pop, "NO_COLOR", None); return screen.drawn([("a title " * 9, "bold")], self.ROWS if rows is None else rows, at, typed, "leave", size)
+
+    def test_every_size_fits_and_shows_what_is_chosen(self):
+        for columns in (1, 5, 20, 80, 200):
+            for lines in (1, 4, 8, 40):
+                for at in range(3):
+                    out = self.lines((columns, lines), at); self.assertLessEqual(len(out), lines); self.assertTrue(all(len(line) <= columns for line in out), (columns, lines, out))
+                    if lines >= 4:
+                        self.assertEqual(sum(line.startswith("›") for line in out), 1 if columns > 1 else sum(line.startswith("›") for line in out))
+
+    def test_the_groups_have_their_names_until_somebody_searches(self):
+        self.assertIn("  Pages", self.lines((80, 40))); self.assertNotIn("  Pages", self.lines((80, 40), typed="o")); self.assertIn("  Nothing has these letters.", self.lines((80, 40), rows=[]))
+
+    def test_a_search(self):
+        self.assertEqual([r.value for r in screen.matching(self.ROWS, "open")], [1, 2, 3]); self.assertEqual([r.value for r in screen.matching(self.ROWS, "PAGES open")], [3]); self.assertEqual([r.value for r in screen.matching(self.ROWS, "wh")], [3]); self.assertEqual(screen.matching(self.ROWS, "zz"), [])
+
+    def test_a_name_cannot_steer_the_terminal(self):
+        self.assertEqual(screen.cut("a\x1b[2Jb\n", 80), "a [2Jb "); self.assertEqual(screen.cut("日本語", 4), "日…")
+
+    def test_a_page_without_its_marks(self):
+        self.assertEqual(projects.plain("# Now\n- **1** [a](b.md) `x`"), [("Now", "accent"), ("- 1 a x", "")])
+
+
+class Terminal(unittest.TestCase):
+    def setUp(self):
+        aside = tempfile.TemporaryDirectory(); self.addCleanup(aside.cleanup); self.top = Path(aside.name).resolve(); self.home, self.bin = self.top / "home", self.top / "bin"; self.code = self.home / "code"
+        for folder in (self.code, self.bin):
+            folder.mkdir(parents=True)
+        (self.home / ".gitconfig").write_text("[user]\nname = me\nemail = me@example.invalid\n[gc]\nauto = 0\n[maintenance]\nauto = false\n"); (self.bin / NAME).symlink_to(ROOT / "main")
+        self.tool("cortex", 'echo "cortex is in $(pwd -P)"'); self.tool("uv", "exit 1")
+        self.env = {"HOME": str(self.home), "PATH": f"{self.bin}:{os.path.dirname(sys.executable)}:/usr/bin:/bin", "TERM": "xterm-256color", "KP_SKILLS_FROM": "", "LANG": "en_US.UTF-8", "PYTHONUTF8": "1", "SHELL": "/bin/sh", "PYTHONDONTWRITEBYTECODE": "1"}
+
+    def tool(self, name, does):
+        file = self.bin / name; file.write_text(f"#!/bin/sh\n{does}\n"); file.chmod(0o755)
+
+    def run_it(self, *words, at=None, code=0):
+        done = subprocess.run([str(self.bin / NAME), *words], cwd=at or self.code, env=self.env, capture_output=True, text=True, stdin=subprocess.DEVNULL); self.assertEqual(done.returncode, code, done.stdout + done.stderr); return done.stdout
+
+    def project(self, name="one", place=None):
+        folder = (place or self.code) / name; self.run_it("create", str(folder), "--type", "base", "--no-install"); return folder
+
+    def use(self, *steps, at=None, words=(), code=0, size=(100, 40)):
+        """Start it in a terminal. Each step is (what has to be on the screen, the keys to press then). Gives all that was written."""
+        child, end = pty.openpty(); fcntl.ioctl(end, termios.TIOCSWINSZ, struct.pack("HHHH", size[1], size[0], 0, 0)); was = termios.tcgetattr(end)
+
+        def own():
+            os.setsid(); fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        run = subprocess.Popen([str(self.bin / NAME), *words], cwd=at or self.code, env=self.env, stdin=end, stdout=end, stderr=end, preexec_fn=own)
+        got, new = "", ""
+
+        def more(until):
+            nonlocal got, new
+            limit = time.time() + 30
+            while not until():
+                self.assertLess(time.time(), limit, f"not seen in time: {new[-1500:]}")
+                if select.select([child], [], [], 0.05)[0]:
+                    piece = os.read(child, 65536).decode("utf-8", "replace"); got += piece; new += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", piece)
+        for seen, keys in steps:
+            more(lambda: seen in new); new = ""; os.write(child, keys.encode())
+        more(lambda: run.poll() is not None)
+        while select.select([child], [], [], 0.05)[0]:
+            got += os.read(child, 65536).decode("utf-8", "replace")
+        self.assertEqual(termios.tcgetattr(end), was); os.close(end); os.close(child); self.assertEqual(run.returncode, code, got); self.assertEqual(got.count("\x1b[?1049h"), got.count("\x1b[?1049l")); return got
+
+    def test_without_a_terminal_it_is_the_help(self):
+        self.assertIn(f"{NAME} create PROJECT", self.run_it()); self.env["TERM"] = "dumb"; self.assertIn(f"{NAME} create PROJECT", self.use())
+
+    def test_an_agent_is_opened_in_the_project_from_any_folder_in_it(self):
+        one = self.project(); self.assertIn(f"cortex is in {one}\r\n", self.use(("accepted decisions, all checked", "cortex"), ("Search: cortex", ENTER), ("What holds now", ESC), at=one / "docs"))
+
+    def test_every_way_out_gives_the_terminal_back(self):
+        one = self.project()
+        for keys in (ESC, "\x03", "\x04"):
+            self.use(("Work", keys), at=one)
+        self.use(("Work", "another"), ("Search: another", ENTER), ("no other project", ENTER), ("Work", ESC), at=one)
+
+    def test_make_a_project_and_put_it_on_a_server(self):
+        self.tool("uv", "mkdir -p .venv/bin; exit 1"); self.use(("New project", ENTER), ("What will it be?", "base"), ("Search: base", ENTER), ("Name:", "json\r"), ("cannot be the name", "My One\r"), ("In the folder:", ENTER), ("Enter for the menu", ENTER), ("my-one", ESC))
+        one = self.code / "my-one"; self.assertTrue((one / "docs/now.md").exists()); bare = self.top / "srv.git"
+        said = self.use(("no server yet", "gitlab"), ("Search: gitlab", ENTER), ("Address:", f"{bare}\r"), ("It was not pushed", ENTER), ("no server yet", ESC), at=one); self.assertNotIn("Pushed.", said); self.assertEqual(self.git("remote", at=one), "")
+        self.git("init", "-q", "--bare", str(bare)); self.use(("no server yet", "gitlab"), ("Search: gitlab", ENTER), ("Address:", f"{bare}\r"), ("Pushed.", ENTER), ("nothing to commit", ESC), at=one); self.assertEqual(self.git("rev-parse", "main", at=bare), self.git("rev-parse", "HEAD", at=one))
+
+    def git(self, *words, at=None):
+        return subprocess.run(["git", *words], cwd=at or self.top, env=self.env, capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_projects_are_found_and_the_last_used_is_first(self):
+        far, _ = self.project("far", self.home / "work"), self.project("near"); self.use(("Work", ESC), at=far); self.assertEqual((self.home / ".local/share" / NAME / "projects").read_text(), f"{far}\n")
+        said = self.use(("Your projects", ENTER), (f"{NAME} ", ESC)); self.assertLess(said.index("far"), said.index("near")); self.assertIn("far  ·  base", said)
+        subprocess.run([str(ROOT / "install"), "--uninstall"], env=self.env, capture_output=True); self.assertFalse((self.home / ".local/share" / NAME).exists()); self.assertTrue(far.exists())
+
+    def test_a_check_is_the_command_that_a_person_types(self):
+        one = self.project(); (one / "docs/adr/006-new.md").write_text("---\nstatus: accepted\nkind: choice\ndate: 2026-12-26\n---\n\n# 6. New\n\n## Decision\n\nx\n\n## Why\n\ny\n")
+        said = self.use(("1 not checked yet", "check dec"), ("Search: check dec", ENTER), ("Go on? [y/N]", "n\r"), ("Enter for the menu", ENTER), ("1 not checked yet", ESC), at=one); self.assertIn(f"$ {NAME} curate", said); self.assertIn("1 request", said)
+
+    def test_a_folder_that_is_added(self):
+        old = self.code / "old"; old.mkdir(); self.git("init", "-q", at=old); self.use(("Add this folder", "add this"), ("Search: add this", ENTER), ("Enter for the menu", ENTER), ("1 accepted decision, all checked", ESC), at=old); self.assertTrue((old / "docs/now.md").exists())
+
+    def test_a_small_window_and_no_color(self):
+        self.env["NO_COLOR"] = "1"; said = self.use(("Open in", DOWN + UP), ("Open in", ESC), at=self.project(), size=(30, 8)); self.assertNotRegex(said, r"\x1b\[[0-9;]*m")
+
+
+if __name__ == "__main__":
+    unittest.main()
