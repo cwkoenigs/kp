@@ -5,6 +5,7 @@ Clone kp anywhere, and run this from it:
 
     take-over                          ask for the folder of each
     take-over KP DS-SKILLS [IDEAS]     the same without the questions
+    take-over --update                 later: bring what is new here into the kp in your folder, beside your own changes, and push it
 
 Each folder is where you cloned your empty repository, or ran `git init` and `git remote add origin ADDRESS`. Its address is read from
 there. The files are copied in without the history they had, the old addresses in them become yours, and the first commit is yours. Then it
@@ -27,6 +28,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 GONE = "(address removed)"
+START, FROM = "Start of {} on our own server", "From kp "          # what the commits of this script say
 NEW = {".git", ".DS_Store", "README.md", ".gitignore", "LICENSE"}      # what a repository has that was just made
 
 
@@ -98,8 +100,8 @@ def look(at: Path, owner: str) -> tuple[str, str]:
     return address, ""
 
 
-def fill(at: Path, source: Path, name: str, owner: str, new: dict[str, str]) -> None:
-    """Copy the files in with the new addresses, and commit them."""
+def copy(at: Path, source: Path, name: str, owner: str, new: dict[str, str]) -> list[str]:
+    """Copy the files in with the new addresses. Gives their paths."""
     paths = [p for p in git(source, "ls-files", "-z").split("\0") if p and not (name == "kp" and p in ("take-over", "tests/test_take_over.py"))]      # those were for one move
     for path in paths:
         file = at / path
@@ -117,11 +119,66 @@ def fill(at: Path, source: Path, name: str, owner: str, new: dict[str, str]) -> 
                 text = re.sub(part, "", text, flags=re.S | re.M)
         if text != was:
             file.write_bytes(text.encode("utf-8"))
+    return paths
+
+
+def fill(at: Path, source: Path, name: str, owner: str, new: dict[str, str]) -> None:
+    """Copy the files in, and commit them."""
+    paths = copy(at, source, name, owner, new)
     git(at, "symbolic-ref", "HEAD", "refs/heads/main")
     if git(at, "remote", "get-url", "origin", ok=True) != new[name]:
         git(at, "remote", "set-url" if "origin" in git(at, "remote").split() else "add", "origin", new[name])
     git(at, "add", "-f", "--", *paths)
-    git(at, "commit", "-qm", f"Start of {name} on our own server")
+    git(at, "commit", "-qm", f"{START.format(name)}\n\n{FROM}{git(source, 'rev-parse', 'HEAD')}")
+
+
+def update(owner: str) -> int:
+    """Commit the newer files on top of the last ones that came from here, and merge that. So Git keeps what was changed in the folder since."""
+    link = Path.home() / ".local/bin/kp"
+    at = link.resolve().parent
+    if not link.exists() or not (at / "src/kp").is_dir():
+        print(f"{link} does not lead to a kp in a folder of yours. Nothing was changed.", file=sys.stderr)
+        return 1
+    address = git(at, "remote", "get-url", "origin", ok=True)
+    skills = re.search(r'^SKILLS_FROM = "([^"#]+)', (at / "src/kp/__init__.py").read_text(encoding="utf-8"), re.M)
+    last = git(at, "log", "-1", "--format=%H", "-E", f"--grep=^({START.format('kp')}|{FROM})", ok=True)
+    why = ("comes from the same server as this clone, so git pull updates it" if re.split(r"[/:]", split(address)[0])[-1] == owner else "was not filled by this script" if not last or not skills else
+           "has changes that are not committed" if git(at, "status", "--porcelain") else "is not on the branch main" if git(at, "symbolic-ref", "-q", "--short", "HEAD", ok=True) != "main" else "")
+    if why:
+        print(f"{at} {why}. Nothing was changed.", file=sys.stderr)
+        return 1
+    git(at, "pull", "-q", "--ff-only", "origin", "main")
+    last = git(at, "log", "-1", "--format=%H", "-E", f"--grep=^({START.format('kp')}|{FROM})")
+    was = re.search(rf"^{FROM}(\w+)", git(at, "log", "-1", "--format=%B", last), re.M)
+    is_now = git(HERE, "rev-parse", "HEAD")
+    if was and was[1] == is_now:
+        print(f"{at} has everything already. Nothing was changed.")
+        return 0
+    with tempfile.TemporaryDirectory() as aside:
+        tree = Path(aside) / "kp"
+        git(at, "worktree", "add", "-q", "--detach", str(tree), last)
+        try:
+            paths = copy(tree, HERE, "kp", owner, {"kp": address, "ds-skills": skills[1]})
+            gone = set(git(HERE, "ls-tree", "-r", "--name-only", was[1], ok=True).splitlines()) - set(paths) if was else set()
+            for path in gone:
+                (tree / path).unlink(missing_ok=True)
+            git(tree, "add", "-A")
+            git(tree, "add", "-f", "--", *paths)
+            git(tree, "commit", "-q", "--allow-empty", "-m", f"Update kp\n\n{FROM}{is_now}")
+            new = git(tree, "rev-parse", "HEAD")
+        finally:
+            git(at, "worktree", "remove", "--force", str(tree))
+    done = subprocess.run(["git", "-C", str(at), "merge", "-q", "--no-edit", new], stdin=subprocess.DEVNULL)
+    if done.returncode:
+        git(at, "merge", "--abort", ok=True)
+        print(f"Your own changes in {at} and the new ones touch the same lines, see above. Nothing was changed. To settle it by hand:  git -C {shlex.quote(str(at))} merge {new}", file=sys.stderr)
+        return 1
+    print(f"Updated the kp in {at}.")
+    if subprocess.run(["git", "-C", str(at), "push", "-q", "origin", "main"]).returncode:
+        print(f"It works here, but it was NOT pushed, see above. Later:  git -C {shlex.quote(str(at))} push origin main", file=sys.stderr)
+        return 2
+    print(f"Pushed to {address}. Try: kp")
+    return 0
 
 
 def asked(question: str) -> str:
@@ -139,12 +196,16 @@ def main() -> int:
     sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folders", nargs="*", metavar="FOLDER")
-    typed = parser.parse_args().folders
+    parser.add_argument("--update", action="store_true")
+    how = parser.parse_args()
+    typed = how.folders
     names = ["kp", "ds-skills", "ideas"]
     if typed and not 2 <= len(typed) <= 3:
         parser.error("give the folder for kp, the one for ds-skills and, when wanted, the one for ideas")
     old = split(git(HERE, "remote", "get-url", "origin"))[0]
     owner = re.split(r"[/:]", old)[-1]
+    if how.update:
+        return update(owner)
     if not typed:
         print("Type or drag in the folder of each empty repository that you made.")
         typed = [asked(f"Folder for {name}{' (Enter to leave it out)' if name == 'ideas' else ''}: ") for name in names]

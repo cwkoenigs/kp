@@ -26,6 +26,12 @@ new=$(mktemp -d) && git clone -q https://github.com/cwkoenigs/kp.git "$new/kp" &
 
 It asks for those folders and reads the addresses from them. It copies the files in without their history, replaces the old addresses by yours, commits, pushes, and installs the kp in your folder. `ideas` can go along or be left out.
 
+Later, this brings what is new here into your kp. Your own commits stay:
+
+```bash
+new=$(mktemp -d) && git clone -q https://github.com/cwkoenigs/kp.git "$new/kp" && "$new/kp/take-over" --update
+```
+
 ## The menu
 
 ```bash
