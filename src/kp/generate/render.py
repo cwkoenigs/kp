@@ -3,8 +3,8 @@
 A template is a folder in templates/ with a template.json: its description, the template it extends, and a command to try.
 Its other files are copied: a "dot-x" part of a path becomes ".x", "__pkg__" becomes the package, and each {{token}} is filled in.
 The rules for agents come from rules/, so that this program can tell when a project's own differ.
-A file of a later layer replaces that of an earlier one, but AGENTS.md goes on below it. decisions/ holds what the template chose,
-and review.json says who read them together.
+A file of a later layer replaces that of an earlier one, but AGENTS.md goes on below it. decisions/ holds what the template chose:
+they become docs/adr/001-..., numbered in order.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from pathlib import Path
 
 from .. import NAME
 from . import rules
-from .decide import decided, digest
 from .guide import guidance
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
@@ -54,23 +53,14 @@ def decisions(kind: str) -> list[tuple[str, str, str]]:
     return [(layer, file.stem.partition("-")[2], file.read_text(encoding="utf-8")) for layer in layers(kind) for file in sorted((TEMPLATES / layer / "decisions").glob("*.md"))]
 
 
-def review(kind: str) -> dict:
-    """Who read the decisions of a type together, and what exactly they read. Empty when nobody did or it cannot be read."""
-    try:
-        said = json.loads((TEMPLATES / kind / "review.json").read_text(encoding="utf-8"))
-        return {k: said[k] for k in ("digest", "by", "on", "how")}
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}
+def numbered(texts: list[tuple[str, str]]) -> dict[str, str]:
+    """docs/adr/NNN-name.md for each (name, text), in order, and a first docs/now.md that lists them by title."""
+    files = {f"docs/adr/{n:03d}-{name}.md": text.replace("{{number}}", str(n)) for n, (name, text) in enumerate(texts, 1)}
+    titles = [re.search(r"^# (?:\d+\.\s*)?(.+)$", text, re.M) for text in files.values()]
+    lines = [f"- {t[1].strip() if t else name}. ({n:03d})" for n, (t, (name, _)) in enumerate(zip(titles, texts), 1)]
+    return {**files, "docs/now.md": f"# What is decided now\n\nRewritten whole from docs/adr up to ADR {len(texts):03d} on {date.today().isoformat()}. "
+                                     "The files there are the record; this page is only a summary of them.\n\n## First choices\n\n" + "\n".join(lines) + "\n"}
 
-
-def reviews(kind: str) -> list[dict]:
-    """The review that counts for each decision: that of the highest layer whose whole set, with those below it, is still as it was read."""
-    every = decisions(kind)
-    for layer in reversed(layers(kind)):
-        read = decisions(layer)
-        if review(layer).get("digest") == digest(read):
-            return [review(layer)] * len(read) + [{}] * (len(every) - len(read))
-    return [{}] * len(every)
 
 
 def render(name: str, kind: str, python: str) -> dict[str, str]:
@@ -92,4 +82,4 @@ def render(name: str, kind: str, python: str) -> dict[str, str]:
             files[path] = files.get(path, "") + text if path == "AGENTS.md" else text
     files["pyproject.toml"] += f'\n[tool.{NAME}]\ntype = "{kind}"\npython = "{python}"\n'     # so that create knows its own project again
     first = [(title, fill(text, tokens)) for _, title, text in decisions(kind)]
-    return {**files, **rules.files(), **guidance(name, kind), **decided(first, reviews(kind))}
+    return {**files, **rules.files(), **guidance(name, kind), **numbered(first)}

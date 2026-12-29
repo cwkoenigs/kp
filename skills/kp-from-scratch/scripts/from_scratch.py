@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install kp in an empty space, make and curate a project of each type, do it all again, and say what changed. See ../SKILL.md.
+"""Install kp in an empty space, make a project of each type and add a decision, do it all again, and say what changed. See ../SKILL.md.
 
     from_scratch.py               every type. A stand-in answers for the model, and the space is deleted at the end
     --cold                        begin without saved packages or a Python: uv downloads everything, as on a new Mac
@@ -12,6 +12,7 @@ Exit 0 repeatable, 1 it is not or kp did something wrong, 2 a step failed, so no
 import argparse
 import hashlib
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -33,7 +34,7 @@ accepted
 
 Tests run with unittest from the standard library.
 """
-# What the model would say about it. Every type has "Tests use pytest", so one older decision gets a mark.
+# A stand-in for the model, which kp should never call: each call is counted.
 STANDIN = """#!/usr/bin/env python3
 import json, re, sys
 asked = sys.stdin.read()
@@ -123,7 +124,7 @@ def install(space: Space) -> None:
 
 
 def project(space: Space, kind: str, again: bool) -> None:
-    """Every step for one type: create, commit, push, decide, a push that is refused, curate, and a push that goes through."""
+    """Every step for one type: create, commit, push, decide, a push that is refused, docs/now.md written again, and a push that goes through."""
     name = f"try-{kind}"
     at, far = space.work / name, space.far / f"{name}.git"
 
@@ -136,14 +137,13 @@ def project(space: Space, kind: str, again: bool) -> None:
             git("commit", "-qm", words)
 
     def push(good: bool, when: str) -> None:
-        was = space.run("git", "for-each-ref", at=far)
         done = space.attempt("git", "push", "-q", "origin", "main", at=at)
         has, head = space.run("git", "for-each-ref", "--format=%(objectname)", "refs/heads/main", at=far).strip(), git("rev-parse", "HEAD")
         if good:
             space.must(done.returncode == 0 and has == head, f"{name}: the push {when} did not arrive: {done.stderr.strip()[-300:]}")
         else:
-            space.must(done.returncode != 0 and space.run("git", "for-each-ref", at=far) == was, f"{name}: the push {when} went through")
-            space.must("90-tests-use-unittest" in done.stderr, f"{name}: the push {when} was not refused because of the decision: {done.stderr.strip()[-300:]}")
+            space.must(done.returncode != 0 and has != head, f"{name}: the push {when} went through")
+            space.must("docs/adr has 090" in done.stderr, f"{name}: the push {when} was not refused because of docs/now.md: {done.stderr.strip()[-300:]}")
 
     made = space.attempt("kp", "create", at, "--type", kind, at=space.home)
     if again:
@@ -155,20 +155,15 @@ def project(space: Space, kind: str, again: bool) -> None:
         git("remote", "add", "origin", str(far))
         (at / "README.md").write_text((at / "README.md").read_text(encoding="utf-8") + README, encoding="utf-8")
     commit("A line in the README")
-    push(True, "of a checked project")
-    decision = at / "docs/adr/090-tests-use-unittest.md"
+    push(True, "of a new project")
     if not again:
-        decision.write_text(DECISION, encoding="utf-8")
+        (at / "docs/adr/090-tests-use-unittest.md").write_text(DECISION, encoding="utf-8")
         commit("Decide")
-        push(False, "of an unchecked decision")
-    plain = space.attempt("kp", "curate", at=at)           # with nobody there to say yes
-    space.must(plain.returncode == (0 if again else 1), f"{name}: kp curate without --yes ended with {plain.returncode}: {plain.stderr.strip()[-300:]}")
-    space.run("kp", "curate", "--yes", at=at)
-    marked = [f.name for f in (at / "docs/adr").glob("*.md") if "ADR-090" in f.read_text(encoding="utf-8")]
-    space.must(len(marked) == 1 and "unittest" in (at / "docs/now.md").read_text(encoding="utf-8"), f"{name}: curate did not mark the older decision and list the new one")
-    commit("Curate")
-    push(True, "after curate")
-
+        push(False, "of a decision that docs/now.md does not have yet")
+        page = at / "docs/now.md"                           # what the agent does, as far as the check can tell
+        page.write_text(re.sub(r"up to ADR \d+", "up to ADR 090", page.read_text(encoding="utf-8")), encoding="utf-8")
+        commit("Write docs/now.md again")
+    push(True, "after docs/now.md was written again")
 
 def one_pass(space: Space, kinds: list, again: bool) -> None:
     """Install, then all types side by side."""
@@ -212,8 +207,8 @@ def rehearse(space: Space, source: Path, only: str) -> int:
         raise Failed(f"there are these types: {', '.join(every)}")
     one_pass(space, kinds, again=False)
     first = space.asked()
-    print(f"1st pass   {len(kinds)} types: installed, created, pushed, refused, curated, pushed. {first} requests to the stand-in", flush=True)
-    space.must(first == len(kinds), f"the first pass made {first} requests, not one for each of the {len(kinds)} new decisions")
+    print(f"1st pass   {len(kinds)} types: installed, created, pushed, decided, refused, pushed. {first} requests to the stand-in", flush=True)
+    space.must(first == 0, f"the first pass made {first} requests to a model, and kp asks none")
     before = {} if space.wrong else fingerprint(space, kinds)
     if before:                                               # a kp that is wrong the first time has nothing to repeat
         one_pass(space, kinds, again=True)

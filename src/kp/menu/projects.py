@@ -9,8 +9,6 @@ from pathlib import Path
 
 from .. import NAME
 from ..create.command import made, run
-from ..curate.gather import load, view
-from ..curate.notice import to_check
 from ..generate import rules
 
 MANY = 50
@@ -79,27 +77,19 @@ def git(folder: Path, *words: str) -> str:
         return ""
 
 
-def stands(folder: Path) -> tuple[list[tuple[str, str]], int]:
-    """How a project stands, in a few words each with its color, and how many decisions are unchecked. Asks no model."""
-    out, due = [], 0
-    try:
-        project = load(folder)
-        seen = view(project)
-        due = len(to_check(project, seen))
-        holds = sum(a.status == "accepted" for a in project.adrs.values())
-        out.append((f"{holds} accepted decision{'' if holds == 1 else 's'}, " + (f"{due} not checked yet" if due else "all checked"), "warn" if due else "good"))
-        waiting = sum(a.status == "proposed" for a in project.adrs.values())
-        if waiting:
-            out.append((f"{waiting} proposed, waiting for you to accept or reject", "warn"))
-    except (ValueError, OSError) as bad:
-        out.append((str(bad).splitlines()[0] if str(bad) else "Its decisions cannot be read", "warn"))
+def stands(folder: Path) -> list[tuple[str, str]]:
+    """How a project stands, in a few words each with its color."""
+    out = []
+    with contextlib.suppress(OSError):
+        many = len(list((folder / "docs/adr").glob("[0-9]*.md")))
+        out.append((f"{many} decision{'' if many == 1 else 's'} in docs/adr", "good"))
     changed = len(git(folder, "status", "--porcelain").splitlines())
     branch, ahead = git(folder, "symbolic-ref", "-q", "--short", "HEAD"), git(folder, "rev-list", "--count", "@{u}..HEAD")
     where = f"Branch {branch}: " if branch else ""
     parts = [f"{changed} changed file{'' if changed == 1 else 's'}" if changed else "nothing to commit"]
     parts += [f"{ahead} commit{'' if ahead == '1' else 's'} to push"] if ahead not in ("", "0") else ["no server yet"] if not git(folder, "remote") else []
     out.append((where + ", ".join(parts), "dim"))
-    return out, due
+    return out
 
 
 def short(folder: Path) -> str:

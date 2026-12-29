@@ -98,7 +98,7 @@ class Terminal(unittest.TestCase):
         self.assertIn(f"{NAME} create PROJECT", self.run_it()); self.env["TERM"] = "dumb"; self.assertIn(f"{NAME} create PROJECT", self.use())
 
     def test_an_agent_is_opened_in_the_project_from_any_folder_in_it(self):
-        one = self.project(); self.assertIn(f"cortex is in {one}\r\n", self.use(("accepted decisions, all checked", "cortex"), ("Search: cortex", ENTER), ("What holds now", ESC), at=one / "docs"))
+        one = self.project(); self.assertIn(f"cortex is in {one}\r\n", self.use(("decisions in docs/adr", "cortex"), ("Search: cortex", ENTER), ("decisions in docs/adr", ESC), at=one / "docs"))
 
     def test_every_way_out_gives_the_terminal_back(self):
         one = self.project()
@@ -108,7 +108,7 @@ class Terminal(unittest.TestCase):
 
     def test_make_a_project_and_put_it_on_a_server(self):
         self.tool("uv", "mkdir -p .venv/bin; exit 1"); self.use(("New project", ENTER), ("What will it be?", "base"), ("Search: base", ENTER), ("Name:", "json\r"), ("cannot be the name", "My One\r"), ("In the folder:", ENTER), ("Enter for the menu", ENTER), ("my-one", ESC))
-        one = self.code / "my-one"; self.assertTrue((one / "docs/now.md").exists()); bare = self.top / "srv.git"
+        one = self.code / "my-one"; self.assertTrue((one / "docs/adr/001-uv-manages-the-environment.md").exists()); bare = self.top / "srv.git"
         said = self.use(("no server yet", "gitlab"), ("Search: gitlab", ENTER), ("Address:", f"{bare}\r"), ("It was not pushed", ENTER), ("no server yet", ESC), at=one); self.assertNotIn("Pushed.", said); self.assertEqual(self.git("remote", at=one), "")
         self.git("init", "-q", "--bare", str(bare)); self.use(("no server yet", "gitlab"), ("Search: gitlab", ENTER), ("Address:", f"{bare}\r"), ("Pushed.", ENTER), ("nothing to commit", ESC), at=one); self.assertEqual(self.git("rev-parse", "main", at=bare), self.git("rev-parse", "HEAD", at=one))
 
@@ -119,13 +119,6 @@ class Terminal(unittest.TestCase):
         far, _ = self.project("far", self.home / "work"), self.project("near"); self.use(("Work", ESC), at=far); self.assertEqual((self.home / ".local/share" / NAME / "projects").read_text(), f"{far}\n")
         said = self.use(("Your projects", ENTER), (f"{NAME} ", ESC)); self.assertLess(said.index("far"), said.index("near")); self.assertIn("far  ·  base", said)
         subprocess.run([str(ROOT / "install"), "--uninstall"], env=self.env, capture_output=True); self.assertFalse((self.home / ".local/share" / NAME).exists()); self.assertTrue(far.exists())
-
-    def test_a_check_is_the_command_that_a_person_types(self):
-        one = self.project(); (one / "docs/adr/006-new.md").write_text("---\nstatus: accepted\nkind: choice\ndate: 2026-12-26\n---\n\n# 6. New\n\n## Decision\n\nx\n\n## Why\n\ny\n")
-        said = self.use(("1 not checked yet", "check dec"), ("Search: check dec", ENTER), ("Go on? [y/N]", "n\r"), ("Enter for the menu", ENTER), ("1 not checked yet", ESC), at=one); self.assertIn(f"$ {NAME} curate", said); self.assertIn("1 request", said)
-
-    def test_a_folder_that_is_added(self):
-        old = self.code / "old"; old.mkdir(); self.git("init", "-q", at=old); self.use(("Add this folder", "add this"), ("Search: add this", ENTER), ("Enter for the menu", ENTER), ("1 accepted decision, all checked", ESC), at=old); self.assertTrue((old / "docs/now.md").exists())
 
     def test_a_small_window_and_no_color(self):
         self.env["NO_COLOR"] = "1"; said = self.use(("Open in", DOWN + UP), ("Open in", ESC), at=self.project(), size=(30, 8)); self.assertNotRegex(said, r"\x1b\[[0-9;]*m")

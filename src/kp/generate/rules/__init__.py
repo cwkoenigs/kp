@@ -14,7 +14,7 @@ from ... import NAME
 from ...version import update
 
 HERE = Path(__file__).resolve().parent
-REVISION = 2                                                 # one more with every change to a file that a project carries: a test holds them together
+REVISION = 4                                                 # one more with every change to a file that a project carries: a test holds them together
 AGENTS = "AGENTS.md"
 START, END = f"<!-- {NAME} rules {REVISION}: start -->", f"<!-- {NAME} rules: end -->"
 SECTION = rf"<!-- {NAME} rules (\d+): start -->\n.*?<!-- {NAME} rules: end -->"
@@ -50,7 +50,7 @@ def carried(words: str) -> bool:
 
 
 def made(root: Path) -> bool:
-    """Did this program make the project? One that it adopted has the rules without this note."""
+    """Did this program make the project? One that only carries the rules has them without this note."""
     file = root / "pyproject.toml"
     return file.is_file() and f"\n[tool.{NAME}]\n" in file.read_text(encoding="utf-8", errors="replace")
 
@@ -69,7 +69,7 @@ def differs(root: Path) -> dict[str, tuple[str, str]]:
     for path, new in files().items():
         file = root / path
         is_now = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
-        if is_now != new and (made(root) or not is_now or carried(is_now)):      # in an adopted project it can be a file of somebody else
+        if is_now != new and (made(root) or not is_now or carried(is_now)):      # in a project it did not make it can be a file of somebody else
             out[path] = (is_now, new)
     agents = root / AGENTS
     found = re.search(SECTION, agents.read_text(encoding="utf-8", errors="replace"), re.S) if agents.is_file() else None

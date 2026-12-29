@@ -50,30 +50,17 @@ class FromScratch(unittest.TestCase):
         self.assertFalse((self.top / "called").exists())
         self.assertEqual(list((self.top / "tmp").iterdir()), [])
 
-    def test_a_file_written_again_with_the_same_words_is_caught(self):
-        self.broken("src/kp/curate/command.py", "            write(file, text)\n    return project\n", "            write(file, text)\n        (root / PAGE).write_bytes((root / PAGE).read_bytes())\n    return project\n")
-        self.assertIn("changed: work/try-base/docs/now.md (written again, with the same words)", self.try_it(1))
-
-    def test_an_unchecked_push_that_goes_through_is_caught(self):
-        self.broken("src/kp/curate/command.py", "            wrong = max(wrong, 1)\n", "")
-        self.assertIn("the push of an unchecked decision went through", self.try_it(1))
-
     def test_a_push_check_that_is_not_turned_on_is_caught(self):
         self.broken("src/kp/create/command.py", '        run(dest, "git", "config", "core.hooksPath", HOOKS)\n', "")
-        self.assertIn("the push of an unchecked decision went through", self.try_it(1))
+        self.assertIn("went through", self.try_it(1))
 
-    def test_a_question_that_is_asked_again_is_caught(self):
-        self.broken("src/kp/curate/command.py", "    project, failed, costs, told = rebuild(root, how.set_aside)",
-                    '    if (root / RECORDS / "090-tests-use-unittest.json").exists():\n        model.ask("### 1 Tests use pytest")\n    project, failed, costs, told = rebuild(root, how.set_aside)')
-        self.assertIn("the second pass made 2 requests", self.try_it(1))
+    def test_a_model_that_is_asked_is_caught(self):
+        self.broken("src/kp/create/command.py", "    place(dest, files)\n", "    place(dest, files)\n    subprocess.run([\"claude\", \"-p\"], input=\"x\", capture_output=True, text=True)\n")
+        self.assertIn("requests to a model, and kp asks none", self.try_it(1))
 
     def test_a_second_create_that_restores_a_file_is_caught(self):
         self.broken("src/kp/create/command.py", "    lacks = [what for what", '    (dest / "README.md").write_text(render(name, was["type"], "3.12")["README.md"])\n    lacks = [what for what')
         self.assertIn("changed: work/try-base/README.md", self.try_it(1))
-
-    def test_a_plain_curate_that_sends_is_caught(self):
-        self.broken("src/kp/curate/command.py", "stopped = bool(due) and not how.yes and", "stopped = False and")
-        self.assertIn("kp curate without --yes ended with 0", self.try_it(1))
 
     def test_an_install_that_makes_its_link_again_is_caught(self):
         self.broken("src/kp/setup/install.py", "    if ours(link):\n        print(f\"{NAME} is installed", "    if ours(link):\n        link.unlink(); link.symlink_to(TARGET)\n        print(f\"{NAME} is installed")
@@ -95,7 +82,7 @@ class FromScratch(unittest.TestCase):
 
     def test_a_space_that_was_asked_for_is_kept(self):
         self.try_it(0, "--types", "base", "--space", str(self.top / "space"))
-        self.assertTrue((self.top / "space/work/try-base/docs/now.md").exists())
+        self.assertTrue((self.top / "space/work/try-base/docs/adr/090-tests-use-unittest.md").exists())
         self.assertTrue((self.top / "space/log.txt").exists())
 
 
