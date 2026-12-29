@@ -83,9 +83,6 @@ def create(how: argparse.Namespace) -> int:
         return 0
     place(dest, files)
     print(f"Made {dest}, type {kind}, with {len(files)} files.")
-    unread = len([p for p in files if p.startswith("docs/adr/")]) - len([p for p in files if p.startswith("docs/now/")])
-    if unread:
-        print(f"{unread} first decisions are not checked: their template changed after it was reviewed. Run {NAME} curate in the project before a push.")
     return finish(dest, [*([] if how.no_install else [environment]), *([] if how.no_git else [repository])])
 
 
@@ -205,7 +202,7 @@ def finds_package(dest: Path) -> bool:
 
 
 def repository(dest: Path) -> str:
-    """A repository that checks the decisions before a push, and a first commit when Git knows who you are. Only what is missing."""
+    """A repository that checks docs/now.md before a push, and a first commit when Git knows who you are. Only what is missing."""
     lacks, said = lacking(dest), []
     if "a Git repository" in lacks:
         run(dest, "git", "init", "-q", "-b", "main")

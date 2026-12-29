@@ -21,7 +21,6 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.dont_write_bytecode = True
 os.environ["KP_SKILLS_FROM"] = ""                                    # no test asks a real repository
 from kp import NAME, VERSION  # noqa: E402
-from kp.curate import gather, notice  # noqa: E402
 from kp.create import command  # noqa: E402
 from kp.generate import render, rules  # noqa: E402
 
@@ -47,19 +46,9 @@ class Base(unittest.TestCase):
     def create(self, name, kind=None, *words, **more):
         return self.run_it(sys.executable, ROOT / "create", name, *(["--type", kind] if kind else []), *words, **more)
 
-    def curate(self, at, *words, **more):
-        return self.run_it(sys.executable, ROOT / "curate", at, *(words or ["--yes"]), **more)
-
     def files(self, at):
         return {str(f.relative_to(at)): (os.readlink(f).encode(), 0) if f.is_symlink() else (f.read_bytes(), f.stat().st_mode) for f in at.rglob("*") if (f.is_file() or f.is_symlink()) and ".git/" not in f"{f.relative_to(at)}"}
 
-    def model(self, **said):
-        """A stand-in that counts how often it is asked."""
-        (self.top / "answer").write_text(json.dumps({"result": json.dumps({"changes": [], "answered": [], "line": "the new line", **said})}))
-        fake = self.bin / "claude"; fake.write_text(f"#!/bin/sh\ncat > /dev/null\necho x >> {self.top}/calls\ncat {self.top}/answer\n"); fake.chmod(0o755)
-
-    def calls(self):
-        return len((self.top / "calls").read_text().split()) if (self.top / "calls").exists() else 0
 
 
 class Files(Base):
@@ -74,19 +63,14 @@ class Files(Base):
                     self.assertNotIn(b"{{", data.replace(b"${{", b""), path); self.assertEqual(bool(mode & 0o111), path == ".githooks/pre-push", path)
         self.assertEqual([p.name for p in self.top.iterdir() if p.name.startswith(".")], [])
 
-    def test_a_new_project_is_checked_and_needs_no_request(self):
-        self.model()
+    def test_the_first_decisions_are_plain_files(self):
         for kind in KINDS:
             with self.subTest(kind):
-                at = self.top / f"b-{kind}"; self.create(at, kind, "--no-install", "--no-git"); was = self.files(at)
-                self.assertEqual(json.loads(self.curate(at, "--check", "--json").stdout), {"to_check": [], "out_of_date": [], "not_read": [], "by_hand": {}})
-                self.assertEqual(json.loads(self.curate(at, "--dry-run", "--json").stdout)["requests"], 0)
-                self.curate(at); self.assertEqual((self.calls(), self.files(at)), (0, was))
-                project = gather.load(at); self.assertEqual(project.notes, [])
-                self.assertGreaterEqual(len(project.adrs), 5); self.assertEqual({a.status for a in project.adrs.values()}, {"accepted"})
-                page = (at / "docs/now.md").read_text(); self.assertNotIn("To look at", page); self.assertEqual(page.count("\n- "), len(project.adrs))
-                self.assertEqual({a.kind for a in project.adrs.values()}, {"choice"}); self.assertNotIn("No kind", page); self.assertEqual((at / "docs/history.md").read_text().count(" | choice | - | holds |"), len(project.adrs))
-                self.assertIn("Read `docs/now.md` too", (at / "AGENTS.md").read_text())
+                at = self.top / f"b-{kind}"; self.create(at, kind, "--no-install", "--no-git"); adrs = sorted((at / "docs/adr").glob("*.md"))
+                self.assertGreaterEqual(len(adrs), 5); self.assertEqual([a.name[:3] for a in adrs], [f"{n:03d}" for n in range(1, len(adrs) + 1)])
+                self.assertTrue(all("status: accepted" in a.read_text() and "{{" not in a.read_text() for a in adrs))
+                self.assertEqual([p for p in self.files(at) if p.startswith(("docs/now", "docs/history"))], ["docs/now.md"]); self.assertIn(f"up to ADR {len(adrs):03d} on ", (at / "docs/now.md").read_text())
+                self.assertIn("write `docs/now.md` again from nothing", (at / "AGENTS.md").read_text())
 
     def test_each_type_has_the_decisions_of_its_own_layers(self):
         plain = {p for p in render.render("x", "base", "3.12") if p.startswith("docs/adr/")}
@@ -136,7 +120,7 @@ class Rules(Base):
         super().setUp(); self.create("r", "base", "--no-install"); self.at = self.top / "r"
 
     def kp(self, *words, code=0):
-        done = self.run_it(sys.executable, ROOT / "main", *words, cwd=self.at, ok=False); self.assertEqual(done.returncode, code, done.stdout + done.stderr); return done.stdout + done.stderr
+        done = self.run_it(sys.executable, ROOT / "main", *words, cwd=self.at, ok=False); code is None or self.assertEqual(done.returncode, code, done.stdout + done.stderr); return done.stdout + done.stderr
 
     def test_a_project_has_pointers_and_no_skill(self):
         """Codex and Cortex Code read AGENTS.md, Claude Code comes there from CLAUDE.md, Copilot from its own file."""
@@ -154,12 +138,12 @@ class Rules(Base):
 
     def test_a_change_to_what_a_project_carries_gets_a_new_number(self):
         """After a change to a file in generate/rules that projects carry, raise REVISION and put the new pair here. Then a project says that its own are older, and an older kp does not undo them."""
-        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (2, "4f217fb02d20"))
+        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (4, "cbac5f906a23"))
 
     def test_an_edit_is_shown_and_restored_only_when_asked(self):
         self.assertIn("are as this program writes them", self.kp("guidance")); agents = self.at / "AGENTS.md"; stub = self.at / ".github/copilot-instructions.md"
         agents.write_text(agents.read_text().replace("A decision is a new file", "Do as you like") + "- My own rule.\n"); stub.write_text(stub.read_text() + "And more.\n"); was = self.files(self.at)
-        for words, code in ((("curate", "--check"), 0), (("curate",), 0), (("changes",), 0)):                       # said in one line, and no reason to stop
+        for words, code in ((("skills",), None),):                                                                     # said in one line, and no reason to stop
             said = self.kp(*words, code=code); self.assertEqual(said.count(f"The rules for agents differ from what this {NAME} writes"), 1); self.assertIn("AGENTS.md", said)
         said = self.kp("guidance", code=1); self.assertIn("-And more.", said); self.assertIn("Do as you like", said); self.assertNotIn("My own rule", said); self.assertEqual(self.files(self.at), was)
         self.kp("guidance", "--restore"); self.kp("guidance"); self.assertIn("- My own rule.", agents.read_text()); self.assertNotIn("Do as you like", agents.read_text()); self.assertNotIn("And more", stub.read_text())
@@ -178,7 +162,7 @@ class Rules(Base):
     def test_an_older_kp_does_not_undo_newer_rules(self):
         for path in (".github/copilot-instructions.md", "AGENTS.md"):
             file = self.at / path; file.write_text(file.read_text().replace(f"{NAME} rules {rules.REVISION}", f"{NAME} rules {rules.REVISION + 1}").replace("Read", "See"))
-        was = self.files(self.at); self.assertIn(f"from a newer {NAME} than yours", self.kp("curate", "--check")); self.assertIn("pull", self.kp("guidance", "--restore", code=2)); self.assertEqual(self.files(self.at), was)
+        was = self.files(self.at); self.assertIn(f"from a newer {NAME} than yours", self.kp("skills", code=None)); self.assertIn("pull", self.kp("guidance", "--restore", code=2)); self.assertEqual(self.files(self.at), was)
 
 
 class Again(Base):
@@ -204,17 +188,16 @@ class Again(Base):
         def cut_files(at): shutil.rmtree(at / ".git"); shutil.rmtree(at / ".venv"); (at / "uv.lock").unlink()
         def cut_sync(at): shutil.rmtree(at / ".git"); shutil.rmtree(next((at / ".venv/lib").glob("python*/site-packages/pytest")).parent)
         def cut_init(at): shutil.rmtree(at / ".git"); (at / ".git").mkdir()
-        def cut_hook(at): shutil.rmtree(at / ".git"); self.git(at, "init", "-q", "-b", "main")
-        def cut_commit(at): cut_hook(at); self.git(at, "config", "core.hooksPath", ".githooks"); self.git(at, "add", "-A")
+        def cut_commit(at): shutil.rmtree(at / ".git"); self.git(at, "init", "-q", "-b", "main"); self.git(at, "add", "-A")
         self.run_it("git", "init", "-q", self.top / "above"); above = sorted((p, p.read_bytes()) for p in (self.top / "above/.git").rglob("*") if p.is_file())
-        for cut in (cut_files, cut_sync, cut_init, cut_hook, cut_commit):
+        for cut in (cut_files, cut_sync, cut_init, cut_commit):
             with self.subTest(cut.__name__):
                 name = "above/" + cut.__name__.replace("_", "-"); self.create(name, "base"); at = self.top / name; cut(at)
                 (at / "README.md").write_text("mine"); (at / "notes.txt").write_text("mine"); (at / "tests").rename(at / "checks"); kept = {k: v for k, v in self.state_files(at).items()}
                 said = self.create(name, "base", "--dry-run").stdout; self.assertIn("Missing", said); self.assertEqual(self.state_files(at), kept)
                 done = self.create(name, "base"); self.assertIn("is already there", done.stdout); self.assertIn("First commit made", done.stdout)
                 now = self.state_files(at); now.pop("uv.lock"); kept.pop("uv.lock", None); self.assertEqual(now, kept)
-                self.assertEqual(self.git(at, "status", "--porcelain").stdout, ""); self.assertEqual(self.git(at, "rev-list", "--count", "HEAD").stdout.strip(), "1"); self.assertEqual(self.git(at, "config", "--local", "core.hooksPath").stdout.strip(), ".githooks")
+                self.assertEqual(self.git(at, "status", "--porcelain").stdout, ""); self.assertEqual(self.git(at, "rev-list", "--count", "HEAD").stdout.strip(), "1")
                 self.run_it(at / ".venv/bin/python", "-c", "import pytest", cwd=at); was = self.state(at); self.assertIn("Nothing was changed", self.create(name, "base").stdout); self.assertEqual(self.state(at), was)
         self.assertEqual(sorted((p, p.read_bytes()) for p in (self.top / "above/.git").rglob("*") if p.is_file()), above)
 
@@ -227,21 +210,15 @@ class Again(Base):
         self.assertIn("Nothing was changed", self.create("b", "base").stdout); self.assertEqual(self.state(at), was)
         shutil.rmtree(at / ".venv"); lock = (at / "uv.lock").read_bytes(); self.assertIn("Environment ready", self.create("b", "base").stdout); self.assertEqual((at / "uv.lock").read_bytes(), lock)
 
-    def test_a_clone_gets_its_environment_and_its_push_check(self):
+    def test_a_clone_gets_its_environment(self):
         self.create("e", "base"); self.run_it("git", "clone", "-q", self.top / "e", self.top / "there/e"); at = self.top / "there/e"
-        done = self.create("there/e", "base"); self.assertIn("Environment ready", done.stdout); self.assertEqual(self.git(at, "config", "--local", "core.hooksPath").stdout.strip(), ".githooks"); self.assertEqual(self.git(at, "rev-list", "--count", "HEAD").stdout.strip(), "1")
+        done = self.create("there/e", "base"); self.assertIn("Environment ready", done.stdout); self.assertEqual(self.git(at, "rev-list", "--count", "HEAD").stdout.strip(), "1")
 
-    def test_a_hook_folder_that_a_person_chose_stays(self):
-        self.create("f", "base", "--no-install"); at = self.top / "f"; self.git(at, "config", "core.hooksPath", "mine"); done = self.create("f", "base", "--no-install")
-        self.assertIn("mine", done.stdout); self.assertEqual(self.git(at, "config", "--local", "core.hooksPath").stdout.strip(), "mine")
 
 
 class Repository(Base):
     def git(self, at, *words, **more):
         return self.run_it("git", *words, cwd=at, **more)
-
-    def decide(self, at, words, status="accepted"):
-        (at / "docs/adr/009-new.md").write_text(DECISION.format(title="New", status=status, words=words))
 
     def test_first_commit(self):
         self.create("g", "base", "--no-install"); at = self.top / "g"
@@ -257,99 +234,21 @@ class Repository(Base):
                 self.run_it("sh", "-c", line, cwd=at)
         self.assertEqual(self.git(at, "status", "--porcelain").stdout, "")
 
+    def test_the_hook_refuses_a_page_that_is_behind(self):
+        """No model and no kp: the hook only compares the newest number in docs/adr with the one docs/now.md was written up to, in each commit that goes out."""
+        self.create("k", "base", "--no-install"); at = self.top / "k"; self.run_it("git", "init", "-q", "--bare", self.top / "far.git"); self.git(at, "remote", "add", "origin", self.top / "far.git")
+        self.env.update(PATH="/usr/bin:/bin"); self.git(at, "push", "-q", "origin", "main")
+        (at / "docs/adr/010-tea.md").write_text(DECISION.format(title="Tea", status="accepted", words="Tea.")); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x")
+        done = self.git(at, "push", "-q", "origin", "main", ok=False); self.assertNotEqual(done.returncode, 0); self.assertIn("written up to ADR 005, and docs/adr has 010", done.stderr)
+        self.git(at, "push", "-q", "origin", "main:other", ok=False); self.assertNotIn("other", self.git(self.top / "far.git", "branch").stdout)
+        page = at / "docs/now.md"; page.write_text(page.read_text().replace("up to ADR 005", "up to ADR 010")); self.git(at, "commit", "-qam", "y"); self.git(at, "push", "-q", "origin", "main")
+        self.git(at, "push", "-q", "origin", "--delete", "main", ok=False)
+
     def test_a_step_that_fails_is_said_and_the_next_is_tried(self):
         (self.bin / "uv").write_text("#!/bin/sh\necho 'no network' >&2\nexit 2\n"); (self.bin / "uv").chmod(0o755)
         done = self.create("i", "base", ok=False); self.assertEqual(done.returncode, 2); self.assertIn("uv sync failed: no network", done.stderr); self.assertIn("run the same command again", done.stderr)
         self.assertEqual(self.git(self.top / "i", "rev-list", "--count", "HEAD").stdout.strip(), "1")
 
-    def test_a_new_decision_has_to_be_curated(self):
-        for status, requests in (("accepted", 1), ("proposed", 0)):
-            with self.subTest(status):
-                self.model(changes=[{"old": 4, "how": "whole", "rest": "", "line": "", "open": ""}]); before = self.calls()
-                self.create(f"j-{status}", "base", "--no-install"); at = self.top / f"j-{status}"
-                self.decide(at, "Tests run with unittest.", status); self.assertEqual(self.curate(at, "--check", ok=False).returncode, 1); self.assertEqual(self.calls(), before)
-                self.curate(at); self.assertEqual(self.calls(), before + requests); self.curate(at, "--check")
-                page = (at / "docs/now.md").read_text(); self.assertEqual("- 004 " in page, status == "proposed"); self.assertEqual("## Only proposed" in page, status == "proposed")
-                self.assertEqual("**Replaced by ADR-009.**" in (at / "docs/adr/004-tests-use-pytest.md").read_text(), status == "accepted")
-
-    def test_the_hook(self):
-        self.model(); self.create("k", "base", "--no-install"); at = self.top / "k"; self.run_it("git", "init", "-q", "--bare", self.top / "far.git"); self.git(at, "remote", "add", "origin", self.top / "far.git")
-        self.env.update(HOME=str(self.top / "home"), PATH=f"{self.bin}:/usr/bin:/bin")
-        done = self.git(at, "push", "-q", "origin", "main", ok=False); self.assertNotEqual(done.returncode, 0); self.assertIn(f'"{NAME}" is not installed', done.stderr)
-        self.assertIn("ask whoever made this project", done.stderr.lower()); self.run_it(ROOT / "install")               # what it says, in a home folder of its own
-        self.git(at, "push", "-q", "origin", "main")
-        self.decide(at, "Tea."); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x"); done = self.git(at, "push", "-q", "origin", "main", ok=False)
-        self.assertNotEqual(done.returncode, 0); self.assertIn("009-new.md", done.stdout + done.stderr); self.assertIn(f"run: {NAME} curate", done.stderr); self.assertEqual(self.calls(), 0)
-        self.curate(at); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "y"); self.git(at, "push", "-q", "origin", "main")
-
-
-class Pushed(Base):
-    """Review finding 1: the hook checks the commits that go out, not the folder as it happens to be."""
-
-    git, decide = Repository.git, Repository.decide
-
-    def setUp(self):
-        super().setUp(); self.model(); self.create("p", "base", "--no-install"); self.at, self.far = self.top / "p", self.top / "far.git"
-        self.run_it("git", "init", "-q", "--bare", self.far); self.git(self.at, "remote", "add", "origin", self.far)
-        (self.bin / NAME).symlink_to(ROOT / "main"); (self.top / "tmp").mkdir(); self.env["TMPDIR"] = str(self.top / "tmp")
-
-    def commit(self, words="x"):
-        self.git(self.at, "add", "-A"); self.git(self.at, "commit", "-qm", words); return self.head()
-
-    def head(self, ref="HEAD"):
-        return self.git(self.at, "rev-parse", ref).stdout.strip()
-
-    def push(self, *refs, ok=True):
-        """Push, and see that it touched nothing here and left nothing behind."""
-        was = self.files(self.at), self.git(self.at, "status", "--porcelain").stdout, self.git(self.at, "ls-files", "-s").stdout
-        done = self.git(self.at, "push", "-q", "origin", *refs, ok=False); self.assertEqual(done.returncode == 0, ok, done.stdout + done.stderr)
-        self.assertEqual((self.files(self.at), self.git(self.at, "status", "--porcelain").stdout, self.git(self.at, "ls-files", "-s").stdout), was)
-        self.assertEqual(list((self.top / "tmp").iterdir()), []); self.assertEqual(self.calls(), 0)
-        return done.stdout + done.stderr
-
-    def there(self):
-        """What the other side holds: ref -> commit."""
-        return dict(reversed(l.split()) for l in self.run_it("git", "for-each-ref", "--format=%(objectname) %(refname)", cwd=self.far).stdout.splitlines())
-
-    def test_moving_the_file_away_does_not_help(self):
-        self.push("main"); first = self.head(); self.decide(self.at, "Tea."); self.commit()
-        self.assertIn("009-new.md", self.push("main", ok=False)); self.assertEqual(self.there(), {"refs/heads/main": first})
-        (self.at / "docs/adr/009-new.md").rename(self.top / "009-new.md")
-        self.assertIn("009-new.md", self.push("main", ok=False)); self.assertEqual(self.there(), {"refs/heads/main": first})
-        self.git(self.at, "rm", "-q", "--cached", "docs/adr/009-new.md"); self.push("main", ok=False); self.assertEqual(self.there(), {"refs/heads/main": first})
-
-    def test_unfinished_work_does_not_stop_a_good_commit(self):
-        self.decide(self.at, "Tea."); (self.at / "README.md").write_text("later"); (self.at / "docs/now.md").write_text("half"); self.git(self.at, "add", "README.md")
-        self.push("main"); self.assertEqual(self.there(), {"refs/heads/main": self.head()})
-
-    def test_a_branch_that_is_not_checked_out(self):
-        good = self.head(); self.git(self.at, "checkout", "-qb", "side"); self.decide(self.at, "Tea."); self.commit(); self.git(self.at, "checkout", "-q", "main")
-        self.assertIn("refs/heads/side", self.push("side", ok=False)); self.assertEqual(self.there(), {}); self.push("main:other"); self.assertEqual(self.there(), {"refs/heads/other": good})
-
-    def test_several_refs_one_of_them_bad(self):
-        good = self.head(); self.git(self.at, "tag", "-am", "t", "v1"); self.git(self.at, "branch", "same"); self.push("main", "same", "v1"); self.assertEqual(set(self.there()), {"refs/heads/main", "refs/heads/same", "refs/tags/v1"})
-        self.git(self.at, "checkout", "-qb", "bad"); self.decide(self.at, "Tea."); self.commit(); self.git(self.at, "branch", "good2", good)
-        self.push("good2", "bad", ok=False); self.assertNotIn("refs/heads/good2", self.there()); self.assertNotIn("refs/heads/bad", self.there())
-
-    def test_only_deleting(self):
-        self.push("main", "main:old"); self.decide(self.at, "Tea."); self.commit(); (self.at / "docs/now.md").write_text("x")
-        self.push(":old"); self.assertEqual(set(self.there()), {"refs/heads/main"}); self.push(":main", "HEAD:refs/heads/new", ok=False); self.assertEqual(set(self.there()), {"refs/heads/main"})
-
-    def test_from_another_worktree_and_a_folder_below(self):
-        self.git(self.at, "worktree", "add", "-q", "-b", "wt", self.top / "wt"); self.decide(self.top / "wt", "Tea."); self.git(self.top / "wt", "add", "-A"); self.git(self.top / "wt", "commit", "-qm", "x")
-        self.assertNotEqual(self.git(self.top / "wt/docs", "push", "-q", "origin", "wt", ok=False).returncode, 0); self.assertEqual(self.there(), {})
-        self.git(self.at / "docs", "push", "-q", "origin", "main"); self.assertEqual(self.there(), {"refs/heads/main": self.head()})
-
-    def test_a_branch_without_decisions(self):
-        self.git(self.at, "checkout", "-q", "--orphan", "pages"); self.git(self.at, "rm", "-rqf", "docs", "src", "tests"); (self.at / "index.html").write_text("x"); self.commit(); self.push("pages"); self.assertEqual(set(self.there()), {"refs/heads/pages"})
-        (self.at / "docs").mkdir(); (self.at / "docs/now.md").write_text("- 001 left over"); self.commit(); self.push("pages", ok=False)
-
-    def test_links_are_not_followed(self):
-        (self.top / "secret.md").write_text(DECISION.format(title="x", status="accepted", words="x")); (self.at / "docs/adr/008-l.md").symlink_to(self.top / "secret.md"); self.commit()
-        self.assertIn("is a link", self.push("main", ok=False)); self.assertEqual(self.there(), {})
-
-    def test_without_the_program_nothing_goes_out(self):
-        (self.bin / NAME).unlink(); self.env.update(HOME=str(self.top / "home"), PATH=f"{self.bin}:/usr/bin:/bin"); self.assertIn("is not installed", self.push("main", ok=False)); self.assertEqual(self.there(), {})
 
 
 class Environment(Base):
@@ -444,45 +343,11 @@ class Install(Base):
 
     def test_the_words_go_to_the_right_part(self):
         self.run_it(ROOT / "install"); self.run_it(NAME, "create", "v", "--type", "ml", "--no-install", "--no-git"); at = self.top / "v"
-        self.assertIn("Every accepted decision is checked", self.run_it(NAME, "curate", "--check", cwd=at).stdout); self.assertIn("Every accepted decision is checked", self.run_it(NAME, "curate", at, "--check").stdout)
-        for part in ("create", "curate"):
+        self.assertIn("as this program writes them", self.run_it(NAME, "guidance", cwd=at).stdout); self.assertIn("as this program writes them", self.run_it(NAME, "guidance", at).stdout)
+        for part in ("create",):
             self.assertIn(f"usage: {NAME} {part}", self.run_it(NAME, part, "--help").stdout); self.assertIn(f"usage: {part}", self.run_it(ROOT / part, "--help").stdout)
             self.assertIn(f"\n    {NAME} {part} ", self.run_it(NAME, part, "--help").stdout)
         self.assertEqual(self.run_it(NAME, "wiki", ok=False).returncode, 2)
-
-
-class Reviewed(Base):
-    """Review finding 3: a template's decisions count as checked only when that exact set was reviewed."""
-
-    def setUp(self):
-        super().setUp(); self.model(); self.copy = self.top / "copy"
-        shutil.copytree(ROOT, self.copy, ignore=shutil.ignore_patterns(".git", ".cache", "docs", "tests")); self.templates = self.copy / "src" / NAME / "generate/templates"
-
-    def make(self, name, kind):
-        done = self.run_it(sys.executable, self.copy / "create", name, "--type", kind, "--no-install", "--no-git")
-        return done.stdout, json.loads(self.curate(self.top / name, "--check", "--json", ok=False).stdout)["to_check"]
-
-    def test_a_contradiction_that_nobody_reviewed(self):
-        (self.templates / "python-cli/decisions/3-no-pytest.md").write_text(DECISION.format(title="No pytest", status="accepted", words="Tests never use pytest.").replace("9.", "{{number}}."))
-        said, due = self.make("r1", "python-cli"); self.assertEqual([d[:3] for d in due], ["006", "007", "008"]); self.assertIn("3 first decisions are not checked", said)
-        self.assertEqual(self.make("r2", "base")[1], []); self.assertEqual(self.make("r3", "ml")[1], []); self.assertEqual(self.calls(), 0)
-        self.curate(self.top / "r1"); self.assertEqual(self.calls(), 3); self.curate(self.top / "r1", "--check")
-
-    def test_a_change_below_reaches_every_type(self):
-        file = next((self.templates / "base/decisions").glob("4-*")); file.write_text(file.read_text().replace("pytest", "unittest"))
-        for kind in KINDS:
-            _, due = self.make(f"s-{kind}", kind); self.assertEqual(len(due), len(list((self.top / f"s-{kind}/docs/adr").glob("*.md"))), kind)
-
-    def test_a_missing_or_damaged_review_counts_for_nothing(self):
-        (self.templates / "ml/review.json").unlink(); self.assertEqual(len(self.make("u1", "ml")[1]), 3); (self.templates / "analysis/review.json").write_text("{"); self.assertEqual(len(self.make("u2", "analysis")[1]), 2)
-
-    def test_the_six_types_were_reviewed_and_say_by_whom(self):
-        from kp.generate import decide
-        for kind in KINDS:
-            review = json.loads((render.TEMPLATES / kind / "review.json").read_text()); texts = render.decisions(kind)
-            self.assertEqual(review["digest"], decide.digest(texts), f"the decisions of {kind} changed: read all of them together, then write the new digest in its review.json")
-            self.assertTrue(review["by"] and review["how"] and review["on"])
-            record = json.loads(render.render("x", kind, "3.12")["docs/now/001-uv-manages-the-environment.json"]); self.assertIn(review["by"], record["review"]); self.assertEqual(record["by"], "template")
 
 
 class Real(Base):
@@ -499,7 +364,6 @@ class Real(Base):
             example = ["uv", "run", "python", "-c", "from streamlit.testing.v1 import AppTest; a = AppTest.from_file('app.py').run(timeout=60); assert not a.exception; print(a.table[0].value.to_dict())"]
         out = self.run_it(*example, cwd=at).stdout
         self.assertIn({"base": "0.1.0", "analysis": '"mean": 5.3333', "ml": '"status": "complete"', "python-cli": "Hello, Team.", "python-package": "0.75", "streamlit-app": "'West'"}[kind], out)
-        self.curate(at, "--check")
 
 
 for _kind in KINDS:

@@ -1,6 +1,6 @@
 ---
 name: kp-from-scratch
-description: "Prove that kp can be installed from nothing, that it makes and curates a project of every type, and that doing it all again changes nothing. One command, in an empty temporary space with its own home folder. Use when someone says test kp from scratch, is kp idempotent, is the setup repeatable, try kp in a clean place, does kp still work on a new Mac, or after a change to kp's install, create, templates, curate or push check."
+description: "Prove that kp can be installed from nothing, that it makes a project of every type and asks no model, and that doing it all again changes nothing. One command, in an empty temporary space with its own home folder. Use when someone says test kp from scratch, is kp idempotent, is the setup repeatable, try kp in a clean place, does kp still work on a new Mac, or after a change to kp's install, create, templates or push check."
 ---
 
 # kp-from-scratch
@@ -11,7 +11,7 @@ Run the script that is beside this file. Do not redo its steps by hand.
 python3 scripts/from_scratch.py
 ```
 
-It takes about 20 seconds and tests kp at its **last commit**, so commit first. A stand-in answers for the model, always.
+It takes about 20 seconds and tests kp at its **last commit**, so commit first. A stand-in stands where the model would be, and counts any call: kp should make none.
 
 - **`--cold`** begins without saved packages or a Python, as on a new Mac. It downloads several hundred megabytes.
 - **`--space DIR`** keeps the result in a new folder, with every step in `log.txt`.
@@ -20,9 +20,9 @@ It takes about 20 seconds and tests kp at its **last commit**, so commit first. 
 ## What it does
 
 1. Clones kp into an empty space with its own home folder, runs `./install`, and checks that `kp` and the skills are that copy.
-2. For every type: creates a project, commits, pushes to a local repository, adds a decision, sees the push refused, sees that a plain `kp curate` sends nothing, curates with `--yes`, and pushes again.
+2. For every type: creates a project, commits, pushes to a local repository, adds a decision, sees the push refused because `docs/now.md` is behind, brings its number up to date, and pushes again.
 3. Notes every file, folder and link with its contents, mode and time, and what Git holds.
-4. Does every step again. A second create has to leave the project as it is. There is no new decision, so nothing is left to refuse at the push.
+4. Does every step again. A second create has to leave the project as it is. There is no new decision.
 5. Compares, counts the requests, and checks that this Mac's own `kp` is as it was.
 
 ## Read the result

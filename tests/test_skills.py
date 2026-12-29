@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 from kp import NAME, VERSION  # noqa: E402
 
 HEAD = "---\nname: {name}\ndescription: \"Use when {name} fits.\"\nmetadata:\n  project-types: \"{types}\"\n  needs-kp: \"{needs}\"\n---\n\n# {name}\n\n{words}\n"
-MAIN = f"{NAME}-changes"
+MAIN = NAME
 
 
 class Updates(unittest.TestCase):
@@ -70,7 +70,7 @@ class Updates(unittest.TestCase):
         self.setup("--uninstall"); self.assertFalse(self.data.exists()); self.assertEqual([p for p in links if p.is_symlink()], [])
 
     def test_setup_without_access_still_gives_the_command(self):
-        self.far.rename(self.top / "gone"); done = self.setup(); self.assertIn("works without them", done.stdout); self.assertTrue((self.home / ".local/bin" / NAME).is_symlink()); at = self.make("p", "base"); self.kp("curate", at=at)
+        self.far.rename(self.top / "gone"); done = self.setup(); self.assertIn("works without them", done.stdout); self.assertTrue((self.home / ".local/bin" / NAME).is_symlink()); at = self.make("p", "base"); self.kp("guidance", at=at)
         (self.top / "gone").rename(self.far); self.setup(); self.assertIn("First.", self.words())
 
     def test_a_skill_of_somebody_else_stays(self):
@@ -82,18 +82,14 @@ class Updates(unittest.TestCase):
         done = subprocess.run([kit / "install"], env=self.env, capture_output=True, text=True); self.assertEqual(done.returncode, 0, done.stderr); self.assertIn("First.", self.words())
 
     def test_nothing_happens_before_setup_or_without_an_address(self):
-        at = self.make("p", "base"); self.kp("curate", at=at); self.assertEqual((self.data.exists(), self.questions()), (False, 0)); self.assertEqual(self.setup(KP_SKILLS_FROM="").stderr.count("not updated"), 0); self.assertEqual(self.questions(), 0)
-
-    def test_curate_knows_nothing_of_the_skills(self):
-        for file in (ROOT / "src" / NAME / "curate").glob("*.py"):
-            self.assertNotRegex(file.read_text(), r"import.*(setup|skills|rules)|from.*(setup|skills|rules)", file)
+        at = self.make("p", "base"); self.kp("guidance", at=at); self.assertEqual((self.data.exists(), self.questions()), (False, 0)); self.assertEqual(self.setup(KP_SKILLS_FROM="").stderr.count("not updated"), 0); self.assertEqual(self.questions(), 0)
 
     # newer ones
 
     def test_a_command_takes_over_a_newer_one_and_says_so(self):
         self.setup(); at = self.make("p", "base"); self.skill(words="Second."); self.skill(f"{NAME}-new"); two = self.push(); self.later()
-        done = self.kp("curate", at=at); self.assertIn(f"updated from {self.one[:7]} to {two[:7]}", done.stderr); self.assertIn(f"Changed: {MAIN}, {NAME}-new", done.stderr); self.assertIn("read it again", done.stderr)
-        self.assertIn("docs/now.md", done.stdout); self.assertNotIn("Skills:", done.stdout); self.assertIn("Second.", self.words()); self.assertIn("First.", self.words(f"{NAME}-new"))
+        done = self.kp("guidance", at=at); self.assertIn(f"updated from {self.one[:7]} to {two[:7]}", done.stderr); self.assertIn(f"Changed: {MAIN}, {NAME}-new", done.stderr); self.assertIn("read it again", done.stderr)
+        self.assertIn("as this program writes them", done.stdout); self.assertNotIn("Skills:", done.stdout); self.assertIn("Second.", self.words()); self.assertIn("First.", self.words(f"{NAME}-new"))
         shutil.rmtree(self.work / "skills" / f"{NAME}-new"); self.push(); self.kp("skills", "--now", at=at); self.assertFalse((self.home / ".claude/skills" / f"{NAME}-new").is_symlink())
         self.assertLessEqual(len([p for p in (self.data / "versions").iterdir() if p.is_dir()]), 2)
 
@@ -101,20 +97,20 @@ class Updates(unittest.TestCase):
         got = json.loads((self.data / "times.json").read_text()); (self.data / "times.json").write_text(json.dumps({k: v - seconds for k, v in got.items()}))
 
     def test_it_asks_only_every_15_minutes_unless_told(self):
-        self.setup(); at = self.make("p", "base"); was = self.questions(); self.skill(words="Second."); two = self.push(); self.kp("curate", at=at); self.assertEqual((self.questions(), self.here()), (was, self.one))
-        self.kp("skills", "--now"); self.assertEqual((self.questions(), self.here()), (was + 1, two)); self.later(); self.kp("changes", at=at, code=2); self.kp("changes", at=at, code=2); self.assertEqual(self.questions(), was + 2)
+        self.setup(); at = self.make("p", "base"); was = self.questions(); self.skill(words="Second."); two = self.push(); self.kp("guidance", at=at); self.assertEqual((self.questions(), self.here()), (was, self.one))
+        self.kp("skills", "--now"); self.assertEqual((self.questions(), self.here()), (was + 1, two)); self.later(); self.kp("guidance", at=at); self.kp("guidance", at=at); self.assertEqual(self.questions(), was + 2)
 
     def test_a_check_never_asks(self):
-        self.setup(); at = self.make("p", "base"); self.later(); was = self.questions(); self.kp("curate", "--check", at=at); self.kp("curate", "--help"); self.kp("version"); self.git("init", "-q", at); self.kp("curate", "--pushed", at=at); self.assertEqual(self.questions(), was)
+        self.setup(); at = self.make("p", "base"); self.later(); was = self.questions(); self.kp("guidance", "--help", at=at); self.kp("create", "--help"); self.kp("version"); self.assertEqual(self.questions(), was)
 
     # when it does not work
 
     def test_no_answer_fails_nothing(self):
-        self.setup(); at = self.make("p", "base"); self.far.rename(self.top / "gone"); self.later(3 * 3600); said = self.kp("curate", at=at).stderr
-        self.assertIn("not updated", said); self.assertIn(f"Using {self.one[:7]}, compared 3 hours ago", said); self.assertEqual(said.count("Skills:"), 1); self.assertEqual(self.kp("curate", at=at).stderr, ""); self.assertIn("First.", self.words())
+        self.setup(); at = self.make("p", "base"); self.far.rename(self.top / "gone"); self.later(3 * 3600); said = self.kp("guidance", at=at).stderr
+        self.assertIn("not updated", said); self.assertIn(f"Using {self.one[:7]}, compared 3 hours ago", said); self.assertEqual(said.count("Skills:"), 1); self.assertEqual(self.kp("guidance", at=at).stderr, ""); self.assertIn("First.", self.words())
 
     def test_a_slow_answer_is_not_waited_for(self):
-        self.setup(); at = self.make("p", "base"); self.later(); start = time.time(); said = self.kp("curate", at=at, SLOW="1").stderr; self.assertIn("no answer in 2 seconds", said); self.assertLess(time.time() - start, 5)
+        self.setup(); at = self.make("p", "base"); self.later(); start = time.time(); said = self.kp("guidance", at=at, SLOW="1").stderr; self.assertIn("no answer in 2 seconds", said); self.assertLess(time.time() - start, 5)
 
     def test_what_is_broken_is_not_taken_over(self):
         self.setup(); file = self.work / "skills" / MAIN / "SKILL.md"

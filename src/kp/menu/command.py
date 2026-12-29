@@ -12,12 +12,12 @@ from pathlib import Path
 
 from .. import NAME, VERSION, model
 from ..create.command import checked_name, surroundings, works
-from ..curate.gather import HISTORY, PAGE
 from ..generate.render import kinds
 from .projects import above, every, git, kind, note, plain, short, stands
 from .screen import Quit, Row, asked, choose, paint
 
 PROGRAM = Path(__file__).resolve().parents[3] / "main"
+PAGE = "docs/now.md"
 EDITORS = {"code": "VS Code", "cursor": "Cursor", "zed": "Zed"}
 
 
@@ -49,17 +49,12 @@ def outside(here: Path) -> Path | None:
         rows = [Row(f, f.name, short(f.parent), "Your projects") for f in found[:8]]
         rows += [Row("all", f"All {len(found)} projects", "", "Your projects")] if len(found) > 8 else []
         rows += [Row("new", "New project", f"start one in {short(here)}", "Start")]
-        if works(here, "git", "rev-parse", "--git-dir"):
-            rows += [Row("adopt", "Add this folder", f"{NAME} adopt: only adds files, commits nothing", "Start")]
         rows += tools()
         said = choose([(f"{NAME} {VERSION}", "bold"), (f"{short(here)} is not a project yet" if len(rows) else "", "dim")], rows, "leave")
         if said is None or isinstance(said, Path):
             return said
         if said == "new":
             done = new(here)
-        elif said == "adopt":
-            done = here if start(here, "adopt") == 0 and pause() else None
-            done = done and above(done)
         elif said == "all":
             done = pick(here)
         else:
@@ -78,15 +73,11 @@ def in_project(folder: Path) -> Path | None:
     """The menu of one project. Gives another project to go on with, or None to leave."""
     note(folder)
     while True:
-        state, due = stands(folder)
+        state = stands(folder)
         rows = [Row(("agent", name), f"Open in {model.PROGRAMS[name][0]}", "say what to build or change", "Work") for name in agents()]
         rows += [Row(("editor", name), f"Open in {EDITORS[name]}", "", "Work") for name in EDITORS if shutil.which(name)]
         rows += [Row("terminal", "Open a terminal here", "type exit to come back", "Work")]
-        rows += [Row("now", "What holds now", "every decision that counts today, one line each", "Decisions")] if (folder / PAGE).is_file() else []
-        rows += [Row("curate", "Check decisions", f"{due} to check. Says the cost and asks first" if due else "nothing to ask, only brings the pages up to date", "Decisions"),
-                 Row("changes", "What changed", "since the last check that was committed", "Decisions")]
-        rows += [Row("history", "History", "every decision so far, and what became of it", "Decisions")] if (folder / HISTORY).is_file() else []
-        rows += [Row("settings", "Settings in use", "the names and values that small choices set", "Decisions")]
+        rows += [Row("now", "What holds now", "as your agent last wrote it from docs/adr", "Decisions")] if (folder / PAGE).is_file() else []
         rows += [Row("server", "Put it on GitLab or GitHub", "give the address of an empty repository, and push", "Projects")] if not git(folder, "remote") and git(folder, "rev-parse", "-q", "--verify", "HEAD") else []
         rows += [Row("other", "Another project", "", "Projects"), Row("new", "New project", f"beside this one, in {short(folder.parent)}", "Projects"), *tools()]
         said = choose(title(folder, *state), rows, "leave")
@@ -103,8 +94,8 @@ def in_project(folder: Path) -> Path | None:
             subprocess.run([os.environ.get("SHELL") or "/bin/sh"], cwd=folder)
         elif said == "server":
             server(folder)
-        elif said in ("now", "history"):
-            read(folder / (PAGE if said == "now" else HISTORY))
+        elif said == "now":
+            read(folder / PAGE)
         else:
             other(said, folder)
 
