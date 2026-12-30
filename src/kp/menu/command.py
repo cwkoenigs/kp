@@ -13,7 +13,7 @@ from pathlib import Path
 from .. import NAME, VERSION, model
 from ..create.command import checked_name, surroundings, works
 from ..generate.render import kinds
-from .projects import above, every, git, kind, note, plain, short, stands
+from .projects import above, every, git, kind, note, others, plain, short, stands
 from .screen import Quit, Row, asked, choose, paint
 
 PROGRAM = Path(__file__).resolve().parents[3] / "main"
@@ -117,13 +117,19 @@ def agents() -> list[str]:
 
 
 def pick(near: Path, but: Path | None = None) -> Path | None:
-    """Choose one of all projects."""
-    rows = [Row(f, f.name, "  ".join(filter(None, (kind(f), short(f.parent))))) for f in every(near) if f != but]
+    """Choose one of all projects, or a repository that does not use this program yet, which then does."""
+    rows = [Row(f, f.name, "  ".join(filter(None, (kind(f), short(f.parent)))), "Your projects") for f in every(near) if f != but]
+    rows += [Row(("take", f), f.name, f"{short(f.parent)}  ·  Enter adds kp to it", "Not using kp yet") for f in others(near)]
     if not rows:
         print("There is no other project yet. New project makes one.")
         pause()
         return None
-    return choose([("Your projects", "bold"), ("The last one that you used is first", "dim")], rows)
+    said = choose([("Another project", "bold"), ("The last one that you used is first", "dim")], rows)
+    if isinstance(said, tuple):
+        start(said[1], "guidance", "--restore")
+        pause()
+        return said[1] if above(said[1]) == said[1] else None
+    return said
 
 
 def new(place: Path) -> Path | None:
