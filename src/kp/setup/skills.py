@@ -386,7 +386,8 @@ def main() -> int:
     code = update(now=bool(how.now or how.follow), follow=how.follow)
     good, left = fitting(how.project.resolve())
     for skill in good:
-        print(f"{skill.name}: {header(skill)['description']}\n    {skill / 'SKILL.md'}")
+        what = header(skill)["description"]
+        print(f"{skill.name}: {what.split(' Use when ')[0]}")
     print(*left or [], sep="\n", end="\n" if left else "")
     if not here():
         print(f"There are no skills on this machine yet. Run {HERE / 'install'}." if source()[0] else "There are no skills: they have no address yet.")
