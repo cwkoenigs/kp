@@ -1,13 +1,17 @@
----
-status: accepted
-kind: choice
-date: {{today}}
-sets:
-  model: the mean of the training values
----
+# ADR-{{number}}: The first model is a mean baseline
 
-# {{number}}. The first model is a mean baseline
+## Status
 
-## Why
+accepted
+
+## Date
+
+{{today}}
+
+## Context
 
 A better model needs something to beat.
+
+## Decision
+
+The first model predicts the mean of the training values.

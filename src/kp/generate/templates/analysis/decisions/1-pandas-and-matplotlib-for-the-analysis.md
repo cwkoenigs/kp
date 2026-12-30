@@ -1,14 +1,17 @@
----
-status: accepted
-kind: choice
-date: {{today}}
-sets:
-  tables: pandas
-  charts: matplotlib
----
+# ADR-{{number}}: pandas and matplotlib for the analysis
 
-# {{number}}. pandas and matplotlib for the analysis
+## Status
 
-## Why
+accepted
+
+## Date
+
+{{today}}
+
+## Context
 
 The sample needs tables and charts.
+
+## Decision
+
+Tables are made with pandas and charts with matplotlib.
