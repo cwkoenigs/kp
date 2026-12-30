@@ -244,6 +244,20 @@ class Repository(Base):
         page = at / "docs/now.md"; page.write_text(page.read_text().replace("up to ADR 005", "up to ADR 010")); self.git(at, "commit", "-qam", "y"); self.git(at, "push", "-q", "origin", "main")
         self.git(at, "push", "-q", "origin", "--delete", "main", ok=False)
 
+    def test_a_repository_made_some_other_way_takes_it_over(self):
+        """guidance --restore in a Git repository without the rules adds kp's parts only, leaves a file of somebody else, and turns the check on."""
+        at = self.top / "own"; at.mkdir(); self.git(at, "init", "-q", "-b", "main"); (at / "docs/adr").mkdir(parents=True); (at / ".github").mkdir()
+        (at / "docs/adr/003-tea.md").write_text(DECISION.format(title="Tea", status="accepted", words="Tea.")); (at / "AGENTS.md").write_text("- My own rule.\n"); (at / ".github/copilot-instructions.md").write_text("Theirs.\n")
+        self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x"); was = self.files(at); kp = (sys.executable, ROOT / "main", "guidance")
+        done = self.run_it(*kp, cwd=at, ok=False); self.assertEqual(done.returncode, 2); self.assertIn("--restore", done.stderr); self.assertEqual(self.files(at), was)
+        said = self.run_it(*kp, "--restore", cwd=at).stdout; self.assertIn("The check before a push is on", said); self.assertIn("no docs/now.md yet", said)
+        self.assertTrue((at / "AGENTS.md").read_text().startswith("- My own rule.\n")); self.assertIn(f"`{NAME} skills`", (at / "AGENTS.md").read_text())
+        self.assertEqual((at / ".github/copilot-instructions.md").read_text(), "Theirs.\n"); self.assertEqual(self.git(at, "config", "core.hooksPath").stdout.strip(), ".githooks")
+        self.run_it("git", "init", "-q", "--bare", self.top / "far.git"); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "y")
+        done = self.git(at, "push", "-q", self.top / "far.git", "main", ok=False); self.assertNotEqual(done.returncode, 0); self.assertIn("up to ADR none, and docs/adr has 003", done.stderr)
+        (at / "docs/now.md").write_text("# What is decided now\n\nRewritten whole from docs/adr up to ADR 003 on 2026-12-30.\n"); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "z")
+        self.git(at, "push", "-q", self.top / "far.git", "main"); self.assertIn("as this program writes them", self.run_it(*kp, cwd=at).stdout)
+
     def test_a_step_that_fails_is_said_and_the_next_is_tried(self):
         (self.bin / "uv").write_text("#!/bin/sh\necho 'no network' >&2\nexit 2\n"); (self.bin / "uv").chmod(0o755)
         done = self.create("i", "base", ok=False); self.assertEqual(done.returncode, 2); self.assertIn("uv sync failed: no network", done.stderr); self.assertIn("run the same command again", done.stderr)

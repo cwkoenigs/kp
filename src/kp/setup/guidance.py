@@ -1,7 +1,9 @@
 """Compare the rules for agents that a project carries with those that this program writes.
 
     guidance [PROJECT]            show what is missing or differs, line by line. Changes nothing
-    guidance [PROJECT] --restore  write those parts anew. In AGENTS.md only the part of this program changes
+    guidance [PROJECT] --restore  write those parts anew. In AGENTS.md only the part of this program changes. In a Git
+                                  repository that has none of them yet, it adds them and turns the check on: a project made
+                                  some other way starts to use this program
 
 They are a marked part of AGENTS.md, a pointer to it for Copilot, and the check before a push. An edit is never undone unless you
 ask for it, and what was there is printed. Exit 0 when nothing differs or it was restored, 1 when something differs, 2 when it could not tell.
@@ -10,6 +12,7 @@ ask for it, and what was there is printed. Exit 0 when nothing differs or it was
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -25,9 +28,10 @@ def main() -> int:
     how = parser.parse_args()
     root = how.project.resolve()
     try:
-        if not ours(root):
-            raise ValueError(f"{root} was not made by this program and carries no rules of it. Nothing was changed")
-        found = restore(root) if how.restore else differs(root)
+        take = not ours(root)
+        if take and not (how.restore and (root / ".git").exists()):
+            raise ValueError(f"{root} carries no rules of this program. Nothing was changed. To use it there: {prog} --restore in its Git repository")
+        found = restore(root, take) if how.restore else differs(root)
     except (ValueError, OSError) as bad:
         print(bad, file=sys.stderr)
         return 2
@@ -39,6 +43,21 @@ def main() -> int:
         print("Restored. The lines with - are gone, and those with + are there. Commit it.")
         if "AGENTS.md" in found and not found["AGENTS.md"][0]:
             print("In AGENTS.md everything else was left as it is. If older lines there say the same in other words, take them out.")
+        print(*switched(root), sep="\n")
         return 0
     print(*notice(root) if "newer" in "".join(notice(root)) else [f"Nothing was changed. - is what is there, + is what this program writes. To take it over: {prog} --restore"])
     return 1
+
+
+def switched(root: Path) -> list[str]:
+    """Turn the check before a push on, which Git keeps outside the files. Gives what to tell."""
+    def git(*words: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "-C", str(root), *words], capture_output=True, text=True, check=False)
+    hooks = git("config", "--local", "core.hooksPath").stdout.strip()
+    if not (root / ".githooks/pre-push").is_file() or hooks == ".githooks":
+        return []
+    if hooks:
+        return [f"Git takes its hooks from {hooks} here, so .githooks/pre-push does not run. Nothing of that was changed."]
+    git("config", "core.hooksPath", ".githooks")
+    told = ["The check before a push is on in this clone. In another clone: git config core.hooksPath .githooks"]
+    return told + ([] if (root / "docs/now.md").is_file() else ["There is no docs/now.md yet, so a push is refused until your agent writes it: ask it what is decided now."])

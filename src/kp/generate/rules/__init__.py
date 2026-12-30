@@ -61,9 +61,9 @@ def ours(root: Path) -> bool:
     return made(root) or agents.is_file() and carried(agents.read_text(encoding="utf-8", errors="replace"))
 
 
-def differs(root: Path) -> dict[str, tuple[str, str]]:
-    """Path -> (what is there, what this program would write) for each part that is missing or differs."""
-    if not ours(root):
+def differs(root: Path, take: bool = False) -> dict[str, tuple[str, str]]:
+    """Path -> (what is there, what this program would write) for each part that is missing or differs. With take, also in a project that carries none yet."""
+    if not (take or ours(root)):
         return {}
     out = {}
     for path, new in files().items():
@@ -102,9 +102,9 @@ def shown(found: dict[str, tuple[str, str]]) -> str:
     return "\n".join(out)
 
 
-def restore(root: Path) -> dict[str, tuple[str, str]]:
+def restore(root: Path, take: bool = False) -> dict[str, tuple[str, str]]:
     """Write those parts as this program would. In AGENTS.md only its own part changes. Gives what differed."""
-    found = differs(root)
+    found = differs(root, take)
     if any(newer(was) for was, _ in found.values()):
         raise ValueError(f"nothing was changed: these rules are from a newer {NAME} than yours. To update yours, {update()}")
     for path, (was, new) in found.items():

@@ -48,12 +48,17 @@ def outside(here: Path) -> Path | None:
         found = every(here)
         rows = [Row(f, f.name, short(f.parent), "Your projects") for f in found[:8]]
         rows += [Row("all", f"All {len(found)} projects", "", "Your projects")] if len(found) > 8 else []
+        rows += [Row("take", "Use kp here", "add its rules for agents and the check before a push to this repository", "Start")] if (here / ".git").exists() else []
         rows += [Row("new", "New project", f"start one in {short(here)}", "Start")]
         rows += tools()
         said = choose([(f"{NAME} {VERSION}", "bold"), (f"{short(here)} is not a project yet" if len(rows) else "", "dim")], rows, "leave")
         if said is None or isinstance(said, Path):
             return said
-        if said == "new":
+        if said == "take":
+            start(here, "guidance", "--restore")
+            pause()
+            done = here if above(here) == here else None
+        elif said == "new":
             done = new(here)
         elif said == "all":
             done = pick(here)
