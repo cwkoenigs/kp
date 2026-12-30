@@ -45,6 +45,7 @@ class Drawing(unittest.TestCase):
 
     def test_a_search(self):
         self.assertEqual([r.value for r in screen.matching(self.ROWS, "open")], [1, 2, 3]); self.assertEqual([r.value for r in screen.matching(self.ROWS, "PAGES open")], [3]); self.assertEqual([r.value for r in screen.matching(self.ROWS, "wh")], [3]); self.assertEqual(screen.matching(self.ROWS, "zz"), [])
+        self.assertEqual([r.label for r in screen.matching([screen.Row(1, "oinkr"), screen.Row(2, "ringneck-pork")], "oinr")], ["oinkr"])
 
     def test_a_name_cannot_steer_the_terminal(self):
         self.assertEqual(screen.cut("a\x1b[2Jb\n", 80), "a [2Jb "); self.assertEqual(screen.cut("日本語", 4), "日…")
