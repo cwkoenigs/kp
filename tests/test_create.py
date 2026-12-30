@@ -155,7 +155,7 @@ class Rules(Base):
     def test_an_older_project_gets_them_and_keeps_its_own(self):
         shutil.rmtree(self.at / ".github")
         (self.at / "AGENTS.md").write_text("- My own rule.\n"); (self.at / "README.md").unlink(); was = self.files(self.at)
-        self.assertIn("missing", self.kp("guidance", code=1)); self.assertEqual(self.files(self.at), was); self.assertIn("everything else was left as it is", self.kp("guidance", "--restore"))
+        self.assertIn("missing", self.kp("guidance", code=1)); self.assertEqual(self.files(self.at), was); self.assertIn("The rest of the file is as it was", self.kp("guidance", "--restore"))
         now = self.files(self.at); self.assertTrue((self.at / "AGENTS.md").read_text().startswith("- My own rule.\n")); self.assertNotIn("README.md", now); self.assertEqual({p for p in was if now[p] != was[p]}, {"AGENTS.md"}); self.kp("guidance")
         (self.top / "own").mkdir(); self.kp("guidance", self.top / "own", "--restore", code=2); self.assertEqual(list((self.top / "own").iterdir()), [])
 
@@ -250,7 +250,7 @@ class Repository(Base):
         (at / "docs/adr/003-tea.md").write_text(DECISION.format(title="Tea", status="accepted", words="Tea.")); (at / "AGENTS.md").write_text("- My own rule.\n"); (at / ".github/copilot-instructions.md").write_text("Theirs.\n")
         self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x"); was = self.files(at); kp = (sys.executable, ROOT / "main", "guidance")
         done = self.run_it(*kp, cwd=at, ok=False); self.assertEqual(done.returncode, 2); self.assertIn("--restore", done.stderr); self.assertEqual(self.files(at), was)
-        said = self.run_it(*kp, "--restore", cwd=at).stdout; self.assertIn("The check before a push is on", said); self.assertIn("no docs/now.md yet", said)
+        said = self.run_it(*kp, "--restore", cwd=at).stdout; self.assertIn("Added kp to own:", said); self.assertIn("what is decided now", said); self.assertLess(len(said.splitlines()), 8)
         self.assertTrue((at / "AGENTS.md").read_text().startswith("- My own rule.\n")); self.assertIn(f"`{NAME} skills`", (at / "AGENTS.md").read_text())
         self.assertEqual((at / ".github/copilot-instructions.md").read_text(), "Theirs.\n"); self.assertEqual(self.git(at, "config", "core.hooksPath").stdout.strip(), ".githooks")
         self.run_it("git", "init", "-q", "--bare", self.top / "far.git"); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "y")
