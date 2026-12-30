@@ -18,6 +18,12 @@ from .screen import Quit, Row, asked, choose, paint
 
 PROGRAM = Path(__file__).resolve().parents[3] / "main"
 PAGE = "docs/now.md"
+ASK = [("what changed?", "writes a new decision in docs/adr for each choice in your changes"),
+       ("what's decided now?", "rewrites docs/now.md from every decision in docs/adr"),
+       ("log what shipped", "adds a line to docs/log.md"),
+       ("draft an announcement", "for the people who need to know"),
+       ("cut a release", "the next version"),
+       ("keep a note", "a fact or a lesson that the code does not show")]
 EDITORS = {"code": ("VS Code", "Visual Studio Code"), "cursor": ("Cursor", "Cursor"), "zed": ("Zed", "Zed")}
 APPS = (Path("/Applications"), Path.home() / "Applications")
 
@@ -86,7 +92,7 @@ def outside(here: Path) -> Path | None:
 
 def tools() -> list[Row]:
     """What is there in every folder."""
-    return [Row("skills", "Skills", "what your agent can do, and when to use it", NAME), Row("help", "Commands", "what you can type instead of this menu", NAME),
+    return [Row("ask", "What to ask your agent", "what is decided now, what changed, and more", NAME), Row("help", "Commands", "what you can type instead of this menu", NAME),
             Row("version", "Version", f"{NAME} {VERSION}, and how to update it", NAME)]
 
 
@@ -97,7 +103,7 @@ def in_project(folder: Path) -> Path | None:
         state = stands(folder)
         rows = [Row(("agent", name), f"Open in {model.PROGRAMS[name][0]}", "say what to build or change", "Work") for name in agents()]
         rows += [Row(("editor", name), f"Open in {EDITORS[name][0]}", "", "Work") for name in EDITORS if launch(name) and not inside(folder)]
-        rows += [Row("terminal", "Open a terminal here", "type exit to come back", "Work")]
+        rows += [Row("terminal", "Open a terminal here", "type exit to come back", "Work")] if above(Path.cwd()) != folder else []
         rows += [Row("now", "What holds now", "as your agent last wrote it from docs/adr", "Decisions")] if (folder / PAGE).is_file() else []
         rows += [Row("server", "Put it on GitLab or GitHub", "give the address of an empty repository, and push", "Projects")] if not git(folder, "remote") and git(folder, "rev-parse", "-q", "--verify", "HEAD") else []
         rows += [Row("other", "Another project", "", "Projects"), Row("new", "New project", f"beside this one, in {short(folder.parent)}", "Projects"), *tools()]
@@ -122,8 +128,12 @@ def in_project(folder: Path) -> Path | None:
 
 
 def other(command: str, folder: Path) -> None:
-    """A command that only has to run."""
-    start(folder, command)
+    """A command that only has to run, or what to ask the agent."""
+    if command == "ask":
+        print("Ask your agent, in Claude Code, Codex or Cortex Code:\n")
+        print("\n".join(f"  {said:24}{what}" for said, what in ASK))
+    else:
+        start(folder, command)
     pause()
 
 

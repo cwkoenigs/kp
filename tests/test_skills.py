@@ -143,7 +143,7 @@ class Updates(unittest.TestCase):
     def test_a_new_skill_reaches_the_projects_of_its_type(self):
         self.setup(); ml, base = self.make("m", "ml"), self.make("b", "base"); was = {p: p.read_bytes() for p in ml.rglob("*") if p.is_file()}
         self.assertNotIn(f"{NAME}-train", self.kp("skills", at=ml).stdout); self.skill(f"{NAME}-train", types="ml, analysis"); self.push(); self.later()
-        said = self.kp("skills", at=ml).stdout; self.assertIn(f"{NAME}-train: Use when {NAME}-train fits.\n", said); self.assertNotIn("SKILL.md", said); self.assertIn(MAIN, said)
+        said = self.kp("skills", at=ml).stdout; self.assertIn(f"{NAME}-train: Use when {NAME}-train fits.\n    {self.current}/{NAME}-train/SKILL.md", said); self.assertIn(MAIN, said)
         self.assertNotIn(f"{NAME}-train", self.kp("skills", base).stdout); self.assertIn(MAIN, self.kp("skills", base).stdout); (self.top / "plain").mkdir(); self.assertNotIn("train", self.kp("skills", at=self.top / "plain").stdout)
         self.assertEqual({p: p.read_bytes() for p in ml.rglob("*") if p.is_file()}, was)
 
