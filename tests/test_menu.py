@@ -66,6 +66,19 @@ class Others(unittest.TestCase):
             self.assertEqual([f for f in projects.others(top / "mine") if f.parent == top], [top / "theirs"])
 
 
+class Editors(unittest.TestCase):
+    def test_an_editor_opens_by_its_command_or_else_by_its_app(self):
+        from unittest import mock
+        from kp.menu import command
+        with tempfile.TemporaryDirectory() as apps:
+            (Path(apps) / "Cursor.app").mkdir()
+            with mock.patch.object(command, "APPS", (Path(apps),)), \
+                 mock.patch.object(command.shutil, "which", lambda name: f"/bin/{name}" if name == "zed" else None):
+                self.assertEqual(command.launch("zed"), ["zed", "."])
+                self.assertEqual(command.launch("cursor"), ["open", "-a", "Cursor", "."])
+                self.assertEqual(command.launch("code"), [])
+
+
 class Terminal(unittest.TestCase):
     def setUp(self):
         aside = tempfile.TemporaryDirectory(); self.addCleanup(aside.cleanup); self.top = Path(aside.name).resolve(); self.home, self.bin = self.top / "home", self.top / "bin"; self.code = self.home / "code"
