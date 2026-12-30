@@ -32,6 +32,11 @@ def launch(name: str) -> list[str]:
     return []
 
 
+def inside(folder: Path) -> bool:
+    """Whether this menu runs in an editor's own terminal, with the editor open on this project already."""
+    return os.environ.get("TERM_PROGRAM") in ("vscode", "zed") and above(Path.cwd()) == folder
+
+
 def main() -> int:
     """Begin with the project that this folder is in, or without one."""
     try:
@@ -91,7 +96,7 @@ def in_project(folder: Path) -> Path | None:
     while True:
         state = stands(folder)
         rows = [Row(("agent", name), f"Open in {model.PROGRAMS[name][0]}", "say what to build or change", "Work") for name in agents()]
-        rows += [Row(("editor", name), f"Open in {EDITORS[name][0]}", "", "Work") for name in EDITORS if launch(name)]
+        rows += [Row(("editor", name), f"Open in {EDITORS[name][0]}", "", "Work") for name in EDITORS if launch(name) and not inside(folder)]
         rows += [Row("terminal", "Open a terminal here", "type exit to come back", "Work")]
         rows += [Row("now", "What holds now", "as your agent last wrote it from docs/adr", "Decisions")] if (folder / PAGE).is_file() else []
         rows += [Row("server", "Put it on GitLab or GitHub", "give the address of an empty repository, and push", "Projects")] if not git(folder, "remote") and git(folder, "rev-parse", "-q", "--verify", "HEAD") else []

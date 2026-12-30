@@ -78,6 +78,17 @@ class Editors(unittest.TestCase):
                 self.assertEqual(command.launch("cursor"), ["open", "-a", "Cursor", "."])
                 self.assertEqual(command.launch("code"), [])
 
+    def test_no_editor_is_offered_inside_one_that_has_the_project_open(self):
+        from unittest import mock
+        from kp.menu import command
+        with tempfile.TemporaryDirectory() as top:
+            project, other = Path(top, "project"), Path(top, "other")
+            with mock.patch.object(command, "above", lambda f: project if f == project else other), \
+                 mock.patch.object(command.Path, "cwd", lambda: project):
+                for term, folder, said in (("vscode", project, True), ("zed", project, True), ("vscode", other, False), ("Apple_Terminal", project, False)):
+                    with mock.patch.dict(os.environ, {"TERM_PROGRAM": term}):
+                        self.assertEqual(command.inside(folder), said, (term, folder))
+
 
 class Terminal(unittest.TestCase):
     def setUp(self):
