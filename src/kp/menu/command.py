@@ -118,9 +118,9 @@ def agents() -> list[str]:
 
 def pick(near: Path, but: Path | None = None) -> Path | None:
     """Choose one of all projects, or a repository that does not use this program yet, which then does."""
-    rows = [Row(f, f.name, "  ".join(filter(None, (kind(f), short(f.parent)))), "Your projects") for f in every(near) if f != but]
+    rows = [Row(f, f.name, "this one, where you are" if f == but else "  ".join(filter(None, (kind(f), short(f.parent)))), "Your projects") for f in every(near)]
     rows += [Row(("take", f), f.name, f"{short(f.parent)}  ·  Enter adds kp to it", "Not using kp yet") for f in others(near)]
-    if not rows:
+    if not [row for row in rows if row.value != but]:
         print("There is no other project yet. New project makes one.")
         pause()
         return None

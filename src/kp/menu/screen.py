@@ -61,10 +61,18 @@ def cut(words: str, size: int) -> str:
 
 
 def matching(rows: list[Row], typed: str) -> list[Row]:
-    """The rows that have every word that was typed. Those whose label begins with it come first."""
+    """The rows that have every word that was typed. Those whose label begins with it come first. When none has them, a typo is
+    forgiven: the rows whose label has the letters of each word in that order, so that oinr finds oinkr."""
     words = typed.lower().split()
     found = [row for row in rows if all(word in f"{row.label} {row.hint}".lower() for word in words)]
+    found = found or [row for row in rows if all(in_order(word, row.label.lower()) for word in words)]
     return sorted(found, key=lambda row: not row.label.lower().startswith(typed.lower().strip())) if words else found
+
+
+def in_order(word: str, label: str) -> bool:
+    """Has the label every letter of the word, in this order, with others between?"""
+    rest = iter(label)
+    return all(letter in rest for letter in word)
 
 
 def drawn(head: list[tuple[str, str]], rows: list[Row], at: int, typed: str, back: str, size: tuple[int, int]) -> list[str]:
