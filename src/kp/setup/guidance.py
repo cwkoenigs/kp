@@ -38,26 +38,40 @@ def main() -> int:
     if not found:
         print("The rules for agents are as this program writes them.")
         return 0
-    print(shown(found))
     if how.restore:
-        print("Restored. The lines with - are gone, and those with + are there. Commit it.")
-        if "AGENTS.md" in found and not found["AGENTS.md"][0]:
-            print("In AGENTS.md everything else was left as it is. If older lines there say the same in other words, take them out.")
-        print(*switched(root), sep="\n")
+        print(told(root, found, take))
         return 0
+    print(shown(found))
     print(*notice(root) if "newer" in "".join(notice(root)) else [f"Nothing was changed. - is what is there, + is what this program writes. To take it over: {prog} --restore"])
     return 1
 
 
-def switched(root: Path) -> list[str]:
-    """Turn the check before a push on, which Git keeps outside the files. Gives what to tell."""
+WHAT = {"AGENTS.md": "rules for agents, at the end. The rest of the file is as it was",
+        ".github/copilot-instructions.md": "a pointer to AGENTS.md, for Copilot",
+        ".githooks/pre-push": "the check before a push, turned on"}
+
+
+def told(root: Path, found: dict, take: bool) -> str:
+    """A few plain lines: what was written, and the one next step."""
+    width = max(map(len, found))
+    lines = [f"{'Added kp to' if take else 'Updated kp in'} {root.name}:"]
+    lines += [f"  {path:<{width}}  {WHAT.get(path, '')}" for path in sorted(found, key=lambda p: list(WHAT).index(p) if p in WHAT else len(WHAT))]
+    hooks = switched(root)
+    if hooks:
+        lines += [f"  Git takes its hooks from {hooks} here, so the check before a push does not run."]
+    page = (root / "docs/now.md").is_file()
+    lines += ["", "Next: commit it and push." if page else 'Next: ask your agent "what is decided now?". Then commit it all and push.']
+    return "\n".join(lines)
+
+
+def switched(root: Path) -> str:
+    """Turn the check before a push on, which Git keeps outside the files. Gives the other folder Git uses for hooks, if any."""
     def git(*words: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", "-C", str(root), *words], capture_output=True, text=True, check=False)
     hooks = git("config", "--local", "core.hooksPath").stdout.strip()
     if not (root / ".githooks/pre-push").is_file() or hooks == ".githooks":
-        return []
+        return ""
     if hooks:
-        return [f"Git takes its hooks from {hooks} here, so .githooks/pre-push does not run. Nothing of that was changed."]
+        return hooks
     git("config", "core.hooksPath", ".githooks")
-    told = ["The check before a push is on in this clone. In another clone: git config core.hooksPath .githooks"]
-    return told + ([] if (root / "docs/now.md").is_file() else ["There is no docs/now.md yet, so a push is refused until your agent writes it: ask it what is decided now."])
+    return ""
