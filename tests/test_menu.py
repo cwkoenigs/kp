@@ -53,6 +53,18 @@ class Drawing(unittest.TestCase):
         self.assertEqual(projects.plain("# Now\n- **1** [a](b.md) `x`"), [("Now", "accent"), ("- 1 a x", "")])
 
 
+class Others(unittest.TestCase):
+    def test_a_repository_without_kp_is_offered_and_a_project_is_not(self):
+        with tempfile.TemporaryDirectory() as top:
+            top = Path(top).resolve()
+            for name in ("plain", "theirs", "mine", ".hidden"):
+                (top / name).mkdir()
+            for name in ("theirs", "mine", ".hidden"):
+                subprocess.run(["git", "init", "-q", top / name], check=True)
+            (top / "mine/AGENTS.md").write_text(f"<!-- {NAME} rules 4: start -->\n- x\n<!-- {NAME} rules: end -->\n")
+            self.assertEqual([f for f in projects.others(top / "mine") if f.parent == top], [top / "theirs"])
+
+
 class Terminal(unittest.TestCase):
     def setUp(self):
         aside = tempfile.TemporaryDirectory(); self.addCleanup(aside.cleanup); self.top = Path(aside.name).resolve(); self.home, self.bin = self.top / "home", self.top / "bin"; self.code = self.home / "code"

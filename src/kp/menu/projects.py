@@ -106,3 +106,13 @@ def plain(page: str) -> list[tuple[str, str]]:
         head = re.match(r"#+ ", words)
         out.append((words[head.end():], "accent" if head else "") if head else (words, ""))
     return out
+
+
+def others(here: Path) -> list[Path]:
+    """Git repositories in this folder and beside the projects that do not use this program yet, by name."""
+    found = []
+    for parent in dict.fromkeys([here, here.parent, *(f.parent for f in noted())]):
+        with contextlib.suppress(OSError):
+            if parent not in (Path.home(), Path.home().parent, Path("/")):
+                found += [f for f in parent.iterdir() if not f.name.startswith(".") and f.is_dir() and (f / ".git").is_dir() and not ours(f)]                    # a worktree of another one is left out
+    return sorted(dict.fromkeys(found), key=lambda f: f.name.lower())
