@@ -99,3 +99,9 @@ On 2026-12-31, the installer still suggested `kp adopt` after the dispatcher rem
 On 2026-12-31 a higher number, or a marker change without a new claim, passed the hook. An edit to an existing decision also passed with the old page. The old test itself repaired a refusal by changing only the number.
 
 Require the exact number and citations in the committed page, including all current-format decisions still in force or proposed. Compare the decisions at the last page update with the pushed tree. Have the agent check each statement against its sources. See `test_the_hook_refuses_a_page_that_is_behind`, `test_the_hook_checks_the_committed_sources_and_the_page_together` and `test_the_hook_checks_proposals_and_quoted_names`.
+
+## 14. A push check that refused every push on a Mac
+
+On 2026-12-31 the stronger hook passed all its tests on Linux and would have refused every push on macOS, where the whole team works: the awk of macOS takes no `/` in a character class and no line break in `-v`. Repaired, it still refused 15 of 38 real pages for their wording, though each was true.
+
+Run the tests on macOS before a merge. Try a new check on pages that agents really wrote, not only on pages made for the test. Refuse what is wrong, never how it is worded. See `test_the_hook_refuses_no_page_for_its_words`.

@@ -97,7 +97,9 @@ def finish(dest: Path, steps: list) -> int:
             failed = True
     if failed:
         print("The files are in place. When that is solved, run the same command again: it does only what is missing.", file=sys.stderr)
-    return 2 if failed else 0
+        return 2
+    print(f"Next: cd {shlex.quote(str(dest))} && {NAME}   It shows what you can do there, and starts it for you.")
+    return 0
 
 
 def checked_name(name: str) -> str:

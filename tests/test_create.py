@@ -138,7 +138,7 @@ class Rules(Base):
 
     def test_a_change_to_what_a_project_carries_gets_a_new_number(self):
         """After a change to a file in generate/rules that projects carry, raise REVISION and put the new pair here. Then a project says that its own are older, and an older kp does not undo them."""
-        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (6, "57c9a70e0100"))
+        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (7, "12ea0212ed1a"))
 
     def test_an_edit_is_shown_and_restored_only_when_asked(self):
         self.assertIn("are as this program writes them", self.kp("guidance")); agents = self.at / "AGENTS.md"; stub = self.at / ".github/copilot-instructions.md"
@@ -180,7 +180,7 @@ class Again(Base):
         self.create("a", "python-cli"); at = self.top / "a"
         (at / "README.md").write_text("mine"); (at / "src/a/cli.py").unlink(); (at / "notes.txt").write_text("mine"); self.git(at, "add", "README.md"); was = self.state(at)
         for words in (("--type", "python-cli"), ()):
-            done = self.create("a", None, *words); self.assertIn("is already there, type python-cli. Nothing was changed.", done.stdout); self.assertEqual(self.state(at), was)
+            done = self.create("a", None, *words); self.assertIn("is already there, type python-cli. Nothing was changed.", done.stdout); self.assertIn(f"&& {NAME}   It shows what you can do", done.stdout); self.assertEqual(self.state(at), was)
         self.assertIn("Nothing is missing", self.create("a", "python-cli", "--dry-run").stdout); self.assertEqual(self.state(at), was)
 
     def test_a_first_run_that_was_cut_short_is_finished(self):
@@ -274,9 +274,8 @@ class Repository(Base):
             (first.replace("ADR 005", "ADR 999"), "up to ADR 999, and docs/adr has 005"),
             (first.replace("ADR 005", "ADR 005x"), "opening line"),
             (first + "\nup to ADR 005\n", "duplicate ADR marker"),
-            (first + "\nAn uncited claim.\n", "needs a bullet"),
             (first.replace("(001)", "(002)"), "line citing ADR 001"),
-            (first.replace(" (001)", ""), "needs a claim and sources"),
+            (first.replace(" (001)", ""), "line citing ADR 001"),
             (first.replace("(004)", "(004, partly 099)"), "unknown source ADR 099"),
             ("up to ADR 005\n", "line citing ADR 005"),
         ]
@@ -326,7 +325,7 @@ class Repository(Base):
 
         try_push("005.\n\n- Use .env. (005)\n", "docs/adr has 010")
         try_push("010.\n\n- Serve tea. (010)\n", "belongs under Not confirmed yet")
-        try_push("010.\n\n## Only proposed\n\n- 005 Use .env.\n", "is not proposed")
+        try_push("010." + original + "\n## Only proposed\n\n- 005 Use .env.\n", "line citing ADR 010")
         intro = "010 on 2026-12-31.\n\n## Tools" + original
         current = intro + "\n## Only proposed\n\n- 010 Serve tea.\n"
         try_push(current)
@@ -341,6 +340,25 @@ class Repository(Base):
         try_push(current)
         (records / "10-other.md").write_text("# Another decision\n")
         try_push(current, "duplicate ADR number")
+
+    def test_the_hook_refuses_no_page_for_its_words(self):
+        """Lines that Claude and Codex wrote in trials, all true. A check that refuses those teaches people to go around it."""
+        self.create("words", "base", "--no-install"); at = self.top / "words"; far = self.top / "far.git"; self.run_it("git", "init", "-q", "--bare", far); page = at / "docs/now.md"; adr = at / "docs/adr"; first = page.read_text()
+        (adr / "006-argparse.md").write_text("# ADR-006: argparse\n\n## Status\n\naccepted\n"); (adr / "007-old.md").write_text("# ADR-007: Old\n\n## Status\n\nsuperseded\n")
+        (adr / "008-typer.md").write_text("# ADR-008: Typer\n\n## Status\n\nproposed\n\nSupersedes: ADR-006\n"); (adr / "009-gone.md").write_text("# ADR-009: Gone\n\n## Status\n\nsuperseded\n")      # the newest one can be replaced too
+
+        def push(settled, proposal, more="", reason=None):
+            page.write_text(first.replace("up to ADR 005", "up to ADR 009") + f"\n## Tools\n\n{settled}\n\n## Not confirmed yet\n\n{proposal}\n{more}"); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x", "--allow-empty")
+            done = self.git(at, "push", "-q", far, "main", ok=False)
+            with self.subTest(settled=settled, proposal=proposal, more=more):
+                self.assertEqual(done.returncode != 0, bool(reason), done.stderr); self.assertIn(reason or "", done.stderr)
+        for sources in ("(006)", "(006, partly replaced by 008)", "(006, still holds under 008)", "(006; partly 007)", "([006](adr/006-argparse.md))", "(ADR-006, with the checks of 007)."):
+            push(f"- Each action is a subcommand. {sources}", "- Typer. (008)")
+        for proposal in ("- Typer, in place of argparse. (008, replaces part of 006)", "- 2 commands use Typer. (008)", "- 008 Typer.", "These are in use, and nobody confirmed them.\n\n- Typer. (008)", "- Typer. (008)\n- A part of it is open. (006)"):
+            push("- Each action is a subcommand. (006)", proposal)
+        push("- A pig weighs at most this much. (450 kg)\n- Subcommands. (006)", "- Typer. (008)", "\n## Not decided\n\n- Which version of Typer? (008)\n- Who releases?\n")
+        push("- Subcommands. (006)\n- Typer. (008)", "- Later. (008)", reason="ADR 008 belongs under Not confirmed yet"); push("- Old. (007)\n- Subcommands. (006)", "- Typer. (008)", reason="ADR 007 is superseded")
+        push("- Subcommands.", "- Typer. (008)\n- Open. (006)", reason="line citing ADR 006"); push("- Subcommands. (006, partly 099)", "- Typer. (008)", reason="unknown source ADR 099"); push("- Subcommands. (006)", "- Later.", reason="line citing ADR 008")
 
     def test_the_hook_skips_a_repository_without_decisions(self):
         at = self.top / "empty"

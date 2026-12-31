@@ -90,6 +90,19 @@ class Editors(unittest.TestCase):
                         self.assertEqual(command.inside(folder), said, (term, folder))
 
 
+class Suggested(unittest.TestCase):
+    def test_what_is_offered_follows_from_how_the_project_stands(self):
+        aside = tempfile.TemporaryDirectory(); self.addCleanup(aside.cleanup); at = Path(aside.name)
+        git = lambda *words: subprocess.run(["git", "-c", "user.name=me", "-c", "user.email=me@example.invalid", "-c", "core.hooksPath=/dev/null", *words], cwd=at, check=True, capture_output=True)
+        said = lambda: [(label, why) for label, why, _ in projects.suggested(at)]; first = lambda: said()[0]
+        git("init", "-q"); (at / "a.py").write_text("1"); self.assertEqual(first()[0], "Set up this project"); self.assertNotIn("Where are we?", dict(said()))
+        (at / "docs/adr").mkdir(parents=True); (at / "docs/now.md").write_text("# Now\n"); (at / "docs/adr/001-a.md").write_text("# ADR-001: A\n\n## Status\n\naccepted\n"); git("add", "-A"); git("commit", "-qm", "one")
+        self.assertEqual([label for label, _ in said()], ["Where are we?", "What else can I do?"])
+        (at / "a.py").write_text("2"); self.assertEqual(first(), ("Write up my changes", "1 changed file since the last write-up")); git("commit", "-qam", "two"); (at / "b c.py").write_text("3"); self.assertEqual(first(), ("Write up my changes", "1 commit and 1 changed file since the last write-up"))
+        (at / "docs/now.md").write_text("# Now, more\n"); self.assertEqual(first(), ("Commit this work", "2 files with their write-up, not committed yet"))      # the page is the first line that Git gives
+        (at / "docs/adr/002-b.md").write_text("# ADR-002: B\n\n## Status\n\nproposed\n"); git("add", "-A"); git("commit", "-qm", "three"); self.assertEqual(first(), ("Confirm decisions", "1 waits for your yes or no"))
+
+
 class Terminal(unittest.TestCase):
     def setUp(self):
         aside = tempfile.TemporaryDirectory(); self.addCleanup(aside.cleanup); self.top = Path(aside.name).resolve(); self.home, self.bin = self.top / "home", self.top / "bin"; self.code = self.home / "code"
@@ -110,11 +123,12 @@ class Terminal(unittest.TestCase):
 
     def use(self, *steps, at=None, words=(), code=0, size=(100, 40)):
         """Start it in a terminal. Each step is (what has to be on the screen, the keys to press then). Gives all that was written."""
-        child, end = pty.openpty(); fcntl.ioctl(end, termios.TIOCSWINSZ, struct.pack("HHHH", size[1], size[0], 0, 0)); was = termios.tcgetattr(end)
+        child, end = pty.openpty(); fcntl.ioctl(end, termios.TIOCSWINSZ, struct.pack("HHHH", size[1], size[0], 0, 0))
 
         def own():
             os.setsid(); fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-        run = subprocess.Popen([str(self.bin / NAME), *words], cwd=at or self.code, env=self.env, stdin=end, stdout=end, stderr=end, preexec_fn=own)
+        ask = 'echo "was $(stty -g)"; "$@"; code=$?; echo "is $(stty -g)"; exit $code'      # a shell looks at the terminal: macOS takes it away when the first program in it ends
+        run = subprocess.Popen(["/bin/sh", "-c", ask, "sh", str(self.bin / NAME), *words], cwd=at or self.code, env=self.env, stdin=end, stdout=end, stderr=end, preexec_fn=own)
         got, new = "", ""
 
         def more(until):
@@ -128,14 +142,23 @@ class Terminal(unittest.TestCase):
             more(lambda: seen in new); new = ""; os.write(child, keys.encode())
         more(lambda: run.poll() is not None)
         while select.select([child], [], [], 0.05)[0]:
-            got += os.read(child, 65536).decode("utf-8", "replace")
-        self.assertEqual(termios.tcgetattr(end), was); os.close(end); os.close(child); self.assertEqual(run.returncode, code, got); self.assertEqual(got.count("\x1b[?1049h"), got.count("\x1b[?1049l")); return got
+            piece = os.read(child, 65536)
+            if not piece:                                    # macOS goes on saying that there is something, once the program is gone
+                break
+            got += piece.decode("utf-8", "replace")
+        was, now = (re.sub(r"(?<=lflag=)\w+", lambda m: f"{int(m[0], 16) & ~termios.PENDIN:x}", m[1]) for m in (re.search(r"^was (\S+)", got, re.M), re.search(r"is (\S+)\s*\Z", got)))      # PENDIN is a note of the system to itself
+        self.assertEqual(was, now); os.close(end); os.close(child); self.assertEqual(run.returncode, code, got); self.assertEqual(got.count("\x1b[?1049h"), got.count("\x1b[?1049l")); return got
 
     def test_without_a_terminal_it_is_the_help(self):
         self.assertIn(f"{NAME} create PROJECT", self.run_it()); self.env["TERM"] = "dumb"; self.assertIn(f"{NAME} create PROJECT", self.use())
 
     def test_an_agent_is_opened_in_the_project_from_any_folder_in_it(self):
         one = self.project(); self.assertIn(f"cortex is in {one}\r\n", self.use(("decisions in docs/adr", "cortex"), ("Search: cortex", ENTER), ("decisions in docs/adr", ESC), at=one / "docs"))
+
+    def test_a_suggestion_starts_the_agent_with_the_words(self):
+        """Somebody who knows no words for the agent takes the first line with Enter."""
+        one = self.project(); (one / "a.py").write_text("1"); self.tool("cortex", 'echo "cortex was asked: $*"')
+        said = self.use(("1 changed file since the last write-up", ENTER), ("decisions in docs/adr", ESC), at=one); self.assertIn("What you can do here, with Cortex Code", said); self.assertIn("cortex was asked: write up my changes\r\n", said)
 
     def test_every_way_out_gives_the_terminal_back(self):
         one = self.project()
@@ -158,7 +181,7 @@ class Terminal(unittest.TestCase):
         subprocess.run([str(ROOT / "install"), "--uninstall"], env=self.env, capture_output=True); self.assertFalse((self.home / ".local/share" / NAME).exists()); self.assertTrue(far.exists())
 
     def test_a_small_window_and_no_color(self):
-        self.env["NO_COLOR"] = "1"; said = self.use(("Open in", DOWN + UP), ("Open in", ESC), at=self.project(), size=(30, 8)); self.assertNotRegex(said, r"\x1b\[[0-9;]*m")
+        self.env["NO_COLOR"] = "1"; said = self.use(("Where are we?", DOWN + UP), ("Where are we?", ESC), at=self.project(), size=(30, 8)); self.assertNotRegex(said, r"\x1b\[[0-9;]*m")
 
 
 if __name__ == "__main__":

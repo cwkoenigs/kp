@@ -60,7 +60,7 @@ Selecting a repository under **Another project → Not using kp yet** also runs 
 
 ### Upgrading an older project
 
-Update kp and run `kp skills --now`. Existing projects need the revision 6 rules to get the stronger push check. Use `kp guidance` to review differences before `kp guidance --restore`. Restore manages only its marked section of `AGENTS.md`, but can replace the entire Copilot file and hook in a kp-created project. Save customizations first.
+Update kp and run `kp skills --now`. Existing projects need the revision 7 rules to get the stronger push check. Use `kp guidance` to review differences before `kp guidance --restore`. Restore manages only its marked section of `AGENTS.md`, but can replace the entire Copilot file and hook in a kp-created project. Save customizations first.
 
 Check custom hooks for calls to the retired `kp curate` command. Locate any ADRs outside `docs/adr/` before rebuilding the summary. Preserve the original decisions. Review any cleanup of legacy `docs/now/` records, `docs/history.md` or generated marks separately.
 
@@ -104,7 +104,9 @@ Put the actual date and highest ADR number read, including proposals, in the ope
 The local shell hook checks the committed tip of each ref you push. With numbered ADRs in `docs/adr/`, it checks the following.
 
 - The opening sentence contains one `up to ADR NNN` marker matching the highest number exactly. Each ADR number is unique.
-- Each claim is a Markdown bullet ending in a real source, such as `(008, partly 004)`. Cite the newest ADR and every accepted or proposed ADR in the current format. Omit superseded records. Put proposals under `## Not confirmed yet`, for example `- Try SQLite. (009)`.
+- Every accepted or proposed ADR in the current format is named as a source, in brackets at the end of a line, such as `(008, partly 004)`. A number that stands alone there has to be a real ADR. The first one cannot be superseded.
+- Proposals are under `## Not confirmed yet`, for example `- Try SQLite. (009)`, and not told as settled.
+- It refuses what is wrong, not how a line is worded: `(006, partly replaced by 009)` and a source written as a link both pass.
 - The decisions match the version present when `docs/now.md` was last updated. An edit to an earlier decision can leave the number unchanged and still make the page stale.
 
 Ask your agent to **“check the decisions”** and rewrite the page. Check `git diff -- docs/now.md` and `git status --short`, commit the reviewed page and retry. If a source edit left every conclusion unchanged, update the opening review date or include the time after checking the page. An uncommitted edit won't help.
@@ -115,7 +117,7 @@ The hook runs without kp, a network connection or a model. It skips deletions an
 
 | Command | Use |
 | --- | --- |
-| `kp` | Open the menu in an interactive terminal. Otherwise print help. |
+| `kp` | Open the menu in an interactive terminal. In a project it begins with what fits now, such as **Write up my changes**, and Enter starts your agent with that request. Otherwise print help. |
 | `kp create PROJECT --type TYPE` | Create a project. See `kp create --help` for options. |
 | `kp guidance [PROJECT]` | Show missing or changed guidance in a kp project. Add `--restore` to write the managed parts. |
 | `kp skills [PROJECT]` | List applicable skills, their paths, when to use them and the installed revision. Generated projects ask agents to run this first. |

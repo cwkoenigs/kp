@@ -36,7 +36,7 @@ class Get(unittest.TestCase):
         self.assertEqual(done.returncode, code, done.stdout + done.stderr); return done.stdout + done.stderr
 
     def test_from_nothing_and_once_more(self):
-        said = self.get(); self.assertIn("is ready.", said); self.assertIn("open a new terminal", said); self.assertEqual(self.link.resolve(), self.kp / "main"); self.assertEqual(self.profile.read_text().count(".local/bin"), 1)
+        said = self.get(); self.assertIn("is ready.", said); self.assertIn("open a new terminal", said); self.assertIn("type:  kp ", said); self.assertNotIn("kp adopt", said); self.assertEqual(self.link.resolve(), self.kp / "main"); self.assertEqual(self.profile.read_text().count(".local/bin"), 1)
         was = self.profile.read_text(); self.get(); self.assertEqual(self.profile.read_text(), was)
         found = subprocess.run(["sh", "-c", f". {self.profile}; kp version"], env=self.env, capture_output=True, text=True); self.assertEqual(found.returncode, 0, found.stderr)
         self.assertNotIn("new terminal", self.get(PATH=f"{self.env['PATH']}:{self.home}/.local/bin"))
@@ -44,7 +44,7 @@ class Get(unittest.TestCase):
     def test_installer_recommends_the_menu(self):
         for _ in range(2):
             said = self.get()
-            self.assertIn("run kp to open the menu", said)
+            self.assertIn("type:  kp ", said)
             self.assertNotIn("kp adopt", said)
 
     def test_it_updates(self):

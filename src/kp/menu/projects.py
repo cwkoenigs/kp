@@ -92,6 +92,32 @@ def stands(folder: Path) -> list[tuple[str, str]]:
     return out
 
 
+def suggested(folder: Path) -> list[tuple[str, str, str]]:
+    """What a person can ask the agent for in this project as it is now, the most useful first: (label, why, the words for the agent)."""
+    where = {"else": ("What else can I do?", "suggestions for this project, also from your other skills", NAME), "are": ("Where are we?", "what is decided and what is open", "where are we")}
+    page = "docs/now.md"
+    if not (folder / page).is_file():
+        return [("Set up this project", "find the decisions that nobody wrote down, and write them down", f"set up this repo with {NAME}"), where["else"]]
+    out = []
+    changed = [line.split(None, 1)[1] for line in git(folder, "status", "--porcelain", "-uall").splitlines()]
+    last = git(folder, "log", "-1", "--format=%H", "--", page)
+    since = int(git(folder, "rev-list", "--count", f"{last}..HEAD") or 0) if last else 0
+    if any(path.startswith(("docs/adr/", "docs/log.md", page)) for path in changed):
+        out.append(("Commit this work", f"{counted(len(changed), 'file')} with their write-up, not committed yet", "commit this work, and write up first what is not written up yet"))
+    elif changed or since:
+        what = " and ".join(counted(n, name) for n, name in ((since, "commit"), (len(changed), "changed file")) if n)
+        out.append(("Write up my changes", f"{what} since the last write-up", "write up my changes"))
+    open_ones = sum(bool(re.search(r"^## Status\s+proposed\s*$", file.read_text(encoding="utf-8", errors="replace"), re.M)) for file in (folder / "docs/adr").glob("[0-9]*.md"))
+    if open_ones:
+        out.append(("Confirm decisions", f"{open_ones} wait{'s' if open_ones == 1 else ''} for your yes or no", "which decisions are not confirmed? Show me each in one line, so that I can say yes or no"))
+    return [*out, where["are"], where["else"]]
+
+
+def counted(many: int, what: str) -> str:
+    """1 file, 2 files."""
+    return f"{many} {what}{'' if many == 1 else 's'}"
+
+
 def short(folder: Path) -> str:
     """The folder as a person writes it."""
     home = Path.home()
