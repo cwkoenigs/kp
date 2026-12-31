@@ -25,7 +25,7 @@ Rewritten whole from docs/adr up to ADR 020 on 2026-12-31. The numbered ADRs are
 - Append decisions and other user-visible changes to `docs/log.md`. Update the changelog where versions ship. (020)
 - When a decision changes, the agent reads every ADR in order and rewrites this page. Later decisions prevail where they conflict. Cite surviving parts, omit fully replaced rules and separate proposals from accepted decisions. (020)
 - Asking where things stand is read-only. Ask the agent to check the decisions to rebuild this page. (020)
-- The local push hook checks the committed opening number, citations, coverage of active decisions in the new format, proposal placement and whether the records changed since the page was written. Check each claim against its sources and look for omissions before committing. (020)
+- The local push hook refuses a page with another number than the newest ADR, one that leaves out an active or proposed decision in the new format, names a source that does not exist, tells a proposal as settled or a superseded decision as current, or is older than the last change to the records. It refuses nothing for its wording. Check each claim against its sources and look for omissions before committing. (020)
 - Preserve the old generated records, marks, seals, history and trials as evidence of the earlier system. (020)
 
 ## Not confirmed yet

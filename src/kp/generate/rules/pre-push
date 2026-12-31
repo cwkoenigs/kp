@@ -6,6 +6,7 @@ export LC_ALL=C
 refuse() {
     printf 'Not pushed: %s in %s.\n' "$1" "$ref" >&2
     echo 'Use the {{command}} skill to reread the ADRs, check each summary line against its sources and commit docs/now.md. Then push again.' >&2
+    [ -z "$2" ] || printf '%s\n' "$2" >&2
     exit 1
 }
 
@@ -135,6 +136,6 @@ while read -r ref sha far_ref far_sha; do
     [ -n "$written" ] || refuse "cannot find the summary commit"
     before=$(git rev-parse --verify "$written:docs/adr" 2>/dev/null) || refuse "no ADRs at the last summary update"
     now=$(git rev-parse --verify "$tip:docs/adr") || refuse "cannot read the ADR tree"
-    [ "$before" = "$now" ] || refuse "docs/adr changed since the last update to docs/now.md"
+    [ "$before" = "$now" ] || refuse "docs/adr changed since the last update to docs/now.md" "If the page is still right as it is, put the time after the date in its first line and commit that."
 done
 exit 0

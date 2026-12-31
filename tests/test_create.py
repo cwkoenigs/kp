@@ -138,7 +138,7 @@ class Rules(Base):
 
     def test_a_change_to_what_a_project_carries_gets_a_new_number(self):
         """After a change to a file in generate/rules that projects carry, raise REVISION and put the new pair here. Then a project says that its own are older, and an older kp does not undo them."""
-        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (7, "12ea0212ed1a"))
+        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (7, "27e386f8ca42"))
 
     def test_an_edit_is_shown_and_restored_only_when_asked(self):
         self.assertIn("are as this program writes them", self.kp("guidance")); agents = self.at / "AGENTS.md"; stub = self.at / ".github/copilot-instructions.md"
@@ -295,6 +295,12 @@ class Repository(Base):
         refused("changed since the last update", "ok", "main")
         self.assertEqual(self.git(far, "branch", "--list", "ok").stdout, "")
         commit("update the summary too")
+        self.git(at, "push", "-q", far, "main")
+        record.write_text(record.read_text() + "\nA note that changes nothing.\n")                       # the page would come out the same: the refusal says how to go on
+        commit("a note")
+        refused("put the time after the date")
+        page.write_text(re.sub(r"(up to ADR 005[^.\n]*)", r"\1 at 14:05", page.read_text(), count=1))
+        commit("read again")
         self.git(at, "push", "-q", far, "main")
         self.git(at, "tag", "-a", "verified", "-m", "verified")
         self.git(at, "push", "-q", far, "verified")
