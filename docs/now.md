@@ -1,33 +1,40 @@
 # What is decided now
 
-One line for each decision that holds. The details and the reason are in the file with that number in docs/adr. Written by kp, do not edit: what is new goes in a file there.
+Rewritten whole from docs/adr up to ADR 020 on 2026-12-31. The numbered ADRs are the record.
 
-## Architecture
+## Project and installation
 
-- 001 Every project says what is true now in its own files: the model notices changes, except between settings of the same name, and code keeps records, marks and pages. (in part; changed by ADR-005 and ADR-016)
-- 002 The system creates, generates and curates one project; it has no wiki and, apart from skills for agents, nothing that works across projects. (in part; changed by ADR-010)
-- 004 The program is installed once on each machine; projects get their type's files, decisions, pages, agent pointers and a pre-push hook, but no copy of it.
-- 008 Edits by hand in files that kp makes, other than the pointers for agents, are shown by a seal and kept; `--set-aside` moves them. (in part; changed by ADR-009)
-- 009 A made project has pointers for agents in `AGENTS.md`, `CLAUDE.md` and a Copilot file, and no skill; only `kp guidance --restore` changes them.
-- 010 kp keeps one copy of the skills per machine, from the `ds-skills` repository, linked for each agent and checked for updates at most every 15 minutes.
+- kp creates one project at a time, maintains its skills and guidance, and makes no model requests. It has no team wiki or cross-project decision store. (020, partly 001, partly 002)
+- Install kp once per machine. Projects carry source, tests, settings, decisions, a summary, agent pointers and a local Git hook. (020, partly 004)
+- Use `create`, `guidance`, `skills`, `setup` and `version`, or open the interactive menu with `kp`. (020)
+- `kp setup` handles the installation and skill links. Update kp itself by pulling its repository. (013)
+- Claude Code, Codex and Cortex Code share one linked copy of ds-skills. Skill metadata selects project types and requires a minimum kp version. Keep the previous copy if the update needs a newer kp. (010, 020)
+- Routine skill checks are spaced at least 15 minutes apart with a two-second remote query timeout. The local push check and skill validation work offline. (010)
 
-## Choices
+## Creation and guidance
 
-- 003 Only `src/kp/model.py` starts a model; every other part gives it a text and gets a text back.
-- 005 A new project's first decisions count as checked through the template's records, without asking a model, only while a review of exactly that set fits.
-- 006 Repeating `kp create` for a project of the same name and type does only the missing steps, never restores or rewrites files, and refuses other folders.
-- 007 `kp curate` says what the model requests take and asks first; without a yes, given there or beforehand with `--yes`, nothing is sent.
-- 011 Where a fact about a file is kept: people's and agents' statements in front matter, kp's findings in files or blocks it writes, settings in `pyproject.toml`.
-- 012 Decisions are `kind: architecture` or `kind: choice` in front matter; architecture and choices in sentences have a section `## Decision`, and `docs/now.md` lists architecture first. (in part; changed by ADR-016)
-- 013 Setting up: `src/kp/setup/` installs kp and its skills and updates the skills, apart from curate, as its own command `kp setup`; kp updates by pulling its repository.
-- 014 History: `docs/history.md`, written by kp without a model, has a line for every decision so far, even deleted ones, with date, kind and outcome.
-- 016 Small choices may be data: a `sets:` list of names and values in front matter instead of `## Decision`; code marks older values, architecture stays sentences.
+- A repeated create for the same project finishes missing setup without rewriting project files. An unrelated folder is refused. (006)
+- Project settings belong in `pyproject.toml`. A new project gets numbered template ADRs and an initial summary of their titles. (020, partly 005, partly 011)
+- A generated project points agents to `AGENTS.md` and the shared skill. `kp guidance` shows differences and `kp guidance --restore` updates managed guidance. (020, partly 009)
+- In an existing Git repository, use `kp guidance --restore` to add the rules and hook, then have the agent find undocumented decisions and build the summary. Enable the hook in each clone. (020)
 
-## Only proposed, not agreed
+## Decisions and review
 
-- 015 A decision names the older ones that it changes
-- 017 A project that exists already is adopted by adding only
-- 018 One line installs and updates kp
-- 019 kp alone opens a menu
+- Before the last commit, ask the agent to write up the changes. Use the skill’s single ADR template and number each new decision. Only documented human decisions are accepted. (020)
+- Name replaced decisions with `Supersedes: ADR-NNN`. Say what survives. For a fully replaced record in the new format, change only the old Status word to `superseded`. (020)
+- Append decisions and other user-visible changes to `docs/log.md`. Update the changelog where versions ship. (020)
+- When a decision changes, the agent reads every ADR in order and rewrites this page. Later decisions prevail where they conflict. Cite surviving parts, omit fully replaced rules and separate proposals from accepted decisions. (020)
+- Asking where things stand is read-only. Ask the agent to check the decisions to rebuild this page. (020)
+- The local push hook checks the committed opening number, citations, coverage of active decisions in the new format, proposal placement and whether the records changed since the page was written. Check each claim against its sources and look for omissions before committing. (020)
+- Preserve the old generated records, marks, seals, history and trials as evidence of the earlier system. (020)
 
-<!-- seal 3 905cb526 -->
+## Not confirmed yet
+
+- Compare declared changes with the old curator's findings. The curator has been retired. (015)
+- Add an adoption command that generates decisions for existing repositories. The implemented guidance command has a narrower scope. (017)
+- Install and update with one line and choose a default model caller. The installer exists, but kp no longer calls a model. (018)
+- Open a menu with bare `kp` and remember recent projects. The menu shipped. The original ADR remains proposed. (019)
+
+## Not decided
+
+- Should project generation include guidance from outside the project beyond the shared skills? (002)

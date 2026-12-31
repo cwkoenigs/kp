@@ -138,7 +138,7 @@ class Rules(Base):
 
     def test_a_change_to_what_a_project_carries_gets_a_new_number(self):
         """After a change to a file in generate/rules that projects carry, raise REVISION and put the new pair here. Then a project says that its own are older, and an older kp does not undo them."""
-        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (5, "00f277d5d895"))
+        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (6, "57c9a70e0100"))
 
     def test_an_edit_is_shown_and_restored_only_when_asked(self):
         self.assertIn("are as this program writes them", self.kp("guidance")); agents = self.at / "AGENTS.md"; stub = self.at / ".github/copilot-instructions.md"
@@ -235,14 +235,121 @@ class Repository(Base):
         self.assertEqual(self.git(at, "status", "--porcelain").stdout, "")
 
     def test_the_hook_refuses_a_page_that_is_behind(self):
-        """No model and no kp: the hook only compares the newest number in docs/adr with the one docs/now.md was written up to, in each commit that goes out."""
+        """A marker alone cannot repair a stale page. A corrected tip can follow a stale commit."""
         self.create("k", "base", "--no-install"); at = self.top / "k"; self.run_it("git", "init", "-q", "--bare", self.top / "far.git"); self.git(at, "remote", "add", "origin", self.top / "far.git")
         self.env.update(PATH="/usr/bin:/bin"); self.git(at, "push", "-q", "origin", "main")
         (at / "docs/adr/010-tea.md").write_text(DECISION.format(title="Tea", status="accepted", words="Tea.")); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x")
         done = self.git(at, "push", "-q", "origin", "main", ok=False); self.assertNotEqual(done.returncode, 0); self.assertIn("written up to ADR 005, and docs/adr has 010", done.stderr)
         self.git(at, "push", "-q", "origin", "main:other", ok=False); self.assertNotIn("other", self.git(self.top / "far.git", "branch").stdout)
-        page = at / "docs/now.md"; page.write_text(page.read_text().replace("up to ADR 005", "up to ADR 010")); self.git(at, "commit", "-qam", "y"); self.git(at, "push", "-q", "origin", "main")
+        page = at / "docs/now.md"
+        page.write_text(page.read_text().replace("up to ADR 005", "up to ADR 010"))
+        self.git(at, "commit", "-qam", "marker only")
+        done = self.git(at, "push", "-q", "origin", "main", ok=False)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("line citing ADR 010", done.stderr)
+        page.write_text(page.read_text() + "- Choose tea. (010)\n")
+        self.git(at, "commit", "-qam", "summarize tea")
+        self.git(at, "push", "-q", "origin", "main")
         self.git(at, "push", "-q", "origin", "--delete", "main", ok=False)
+
+    def test_the_hook_checks_the_committed_sources_and_the_page_together(self):
+        self.create("sources", "base", "--no-install")
+        at = self.top / "sources"
+        page = at / "docs/now.md"
+        first = page.read_text()
+        far = self.top / "far.git"
+        self.run_it("git", "init", "-q", "--bare", "-b", "main", far)
+        self.git(at, "push", "-q", far, "main")
+
+        def commit(message):
+            self.git(at, "add", "-A")
+            self.git(at, "commit", "-qm", message)
+
+        def refused(reason, *refs):
+            done = self.git(at, "push", "-q", far, *(refs or ("main",)), ok=False)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn(reason, done.stderr)
+
+        cases = [
+            (first.replace("ADR 005", "ADR 999"), "up to ADR 999, and docs/adr has 005"),
+            (first.replace("ADR 005", "ADR 005x"), "opening line"),
+            (first + "\nup to ADR 005\n", "duplicate ADR marker"),
+            (first + "\nAn uncited claim.\n", "needs a bullet"),
+            (first.replace("(001)", "(002)"), "line citing ADR 001"),
+            (first.replace(" (001)", ""), "needs a claim and sources"),
+            (first.replace("(004)", "(004, partly 099)"), "unknown source ADR 099"),
+            ("up to ADR 005\n", "line citing ADR 005"),
+        ]
+        for text, reason in cases:
+            with self.subTest(reason):
+                page.write_text(text)
+                commit(reason)
+                refused(reason)
+
+        page.write_text(first)
+        commit("restore the whole summary")
+        self.git(at, "branch", "ok")
+        record = at / "docs/adr/002-python-version.md"
+        record.write_text(record.read_text().replace("3.12", "3.13"))
+        commit("edit a decision without adding a number")
+        page.write_text(first.replace("3.12", "3.13"))
+        refused("changed since the last update", "ok", "main")
+        self.assertEqual(self.git(far, "branch", "--list", "ok").stdout, "")
+        commit("update the summary too")
+        self.git(at, "push", "-q", far, "main")
+        self.git(at, "tag", "-a", "verified", "-m", "verified")
+        self.git(at, "push", "-q", far, "verified")
+        self.git(at, "push", "-q", far, "--delete", "verified")
+        self.git(at, "tag", "snapshot", "HEAD:docs/now.md")
+        self.git(at, "push", "-q", far, "snapshot")
+
+    def test_the_hook_checks_proposals_and_quoted_names(self):
+        self.create("proposal", "base", "--no-install")
+        at = self.top / "proposal"
+        far = self.top / "far.git"
+        self.run_it("git", "init", "-q", "--bare", far)
+        page = at / "docs/now.md"
+        records = at / "docs/adr"
+        original = page.read_text().split("## First choices", 1)[1]
+        item = records / "010-café menu.md"
+        item.write_text("---\nstatus: proposed\nkind: choice\n---\n\n# 10. Serve tea\n")
+        self.git(at, "config", "core.quotePath", "true")
+
+        def try_push(body, reason=None):
+            page.write_text("# What is decided now\n\nRewritten whole from docs/adr up to ADR " + body)
+            self.git(at, "add", "-A")
+            self.git(at, "commit", "-qm", reason or "current")
+            done = self.git(at, "push", "-q", far, "main", ok=not reason)
+            if reason:
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(reason, done.stderr)
+
+        try_push("005.\n\n- Use .env. (005)\n", "docs/adr has 010")
+        try_push("010.\n\n- Serve tea. (010)\n", "belongs under Not confirmed yet")
+        try_push("010.\n\n## Only proposed\n\n- 005 Use .env.\n", "is not proposed")
+        intro = "010 on 2026-12-31.\n\n## Tools" + original
+        current = intro + "\n## Only proposed\n\n- 010 Serve tea.\n"
+        try_push(current)
+        item.write_text("# ADR-010: Serve tea\n\n## Status\n\nproposed\n")
+        try_push("010.\n\n- Serve tea. (010)\n", "belongs under Not confirmed yet")
+        current = intro + "\n## Not confirmed yet\n\n- Serve tea. (010)\n"
+        try_push(current)
+        old = records / "002-python-version.md"
+        old.write_text(old.read_text().replace("accepted", "superseded"))
+        try_push("010.\n\n- Keep Python. (002)\n\n## Not confirmed yet\n\n- Serve tea. (010)\n", "ADR 002 is superseded")
+        current = "".join(line for line in current.splitlines(True) if "(002)" not in line)
+        try_push(current)
+        (records / "10-other.md").write_text("# Another decision\n")
+        try_push(current, "duplicate ADR number")
+
+    def test_the_hook_skips_a_repository_without_decisions(self):
+        at = self.top / "empty"
+        self.run_it("git", "init", "-q", "-b", "main", at)
+        self.run_it(ROOT / "main", "guidance", "--restore", cwd=at)
+        self.git(at, "add", "-A")
+        self.git(at, "commit", "-qm", "no decisions yet")
+        self.run_it("git", "init", "-q", "--bare", self.top / "far.git")
+        self.git(at, "push", "-q", self.top / "far.git", "main")
 
     def test_a_repository_made_some_other_way_takes_it_over(self):
         """guidance --restore in a Git repository without the rules adds kp's parts only, leaves a file of somebody else, and turns the check on."""
@@ -250,12 +357,12 @@ class Repository(Base):
         (at / "docs/adr/003-tea.md").write_text(DECISION.format(title="Tea", status="accepted", words="Tea.")); (at / "AGENTS.md").write_text("- My own rule.\n"); (at / ".github/copilot-instructions.md").write_text("Theirs.\n")
         self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "x"); was = self.files(at); kp = (sys.executable, ROOT / "main", "guidance")
         done = self.run_it(*kp, cwd=at, ok=False); self.assertEqual(done.returncode, 2); self.assertIn("--restore", done.stderr); self.assertEqual(self.files(at), was)
-        said = self.run_it(*kp, "--restore", cwd=at).stdout; self.assertIn("Added kp to own:", said); self.assertIn("what is decided now", said); self.assertLess(len(said.splitlines()), 8)
+        said = self.run_it(*kp, "--restore", cwd=at).stdout; self.assertIn("Added kp to own:", said); self.assertIn("set up this repo", said); self.assertNotIn("what is decided now", said); self.assertLess(len(said.splitlines()), 8)
         self.assertTrue((at / "AGENTS.md").read_text().startswith("- My own rule.\n")); self.assertIn(f"`{NAME} skills`", (at / "AGENTS.md").read_text())
         self.assertEqual((at / ".github/copilot-instructions.md").read_text(), "Theirs.\n"); self.assertEqual(self.git(at, "config", "core.hooksPath").stdout.strip(), ".githooks")
         self.run_it("git", "init", "-q", "--bare", self.top / "far.git"); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "y")
         done = self.git(at, "push", "-q", self.top / "far.git", "main", ok=False); self.assertNotEqual(done.returncode, 0); self.assertIn("up to ADR none, and docs/adr has 003", done.stderr)
-        (at / "docs/now.md").write_text("# What is decided now\n\nRewritten whole from docs/adr up to ADR 003 on 2026-12-30.\n"); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "z")
+        (at / "docs/now.md").write_text("# What is decided now\n\nRewritten whole from docs/adr up to ADR 003 on 2026-12-30.\n\n## Drinks\n\n- Choose tea. (003)\n"); self.git(at, "add", "-A"); self.git(at, "commit", "-qm", "z")
         self.git(at, "push", "-q", self.top / "far.git", "main"); self.assertIn("as this program writes them", self.run_it(*kp, cwd=at).stdout)
 
     def test_a_step_that_fails_is_said_and_the_next_is_tried(self):

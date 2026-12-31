@@ -2,4 +2,5 @@
 - `docs/now.md` says what is decided now. Read it first, and a file in `docs/adr/` for the details.
 - Before the last commit of a piece of work, write up the changes, as the `{{command}}` skill says: an ADR for each decision, a line in `docs/log.md` for each change, and `docs/now.md`, all in that commit. Nobody has to ask for it.
 - An ADR has the form that the skill gives. Its status is `accepted` only when the person decided it, and `proposed` when you chose it or found it in the files. To change an older decision, write a new one that says `Supersedes: ADR-NNN`. Give no reason that nobody gave.
-- A push is refused while `docs/now.md` is written up to an older number than the newest file in `docs/adr/`.
+- When an ADR changes, reread all of them in order and rewrite `docs/now.md`. Put `up to ADR NNN` with the highest number in the opening sentence. End each bullet with sources such as `(012, partly 004)`. Put proposals under `## Not confirmed yet`. The push check verifies the committed citations and freshness of the page.
+- Before committing, check the page a second time against the records. Verify each claim, condition and number against its sources. Check that every older decision is covered or replaced and no proposal displaces an accepted decision. Put unresolved questions under `## Not decided`. Flag uncertainty for the reviewer.

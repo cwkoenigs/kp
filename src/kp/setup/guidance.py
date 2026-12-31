@@ -60,7 +60,7 @@ def told(root: Path, found: dict, take: bool) -> str:
     if hooks:
         lines += [f"  Git takes its hooks from {hooks} here, so the check before a push does not run."]
     page = (root / "docs/now.md").is_file()
-    lines += ["", "Next: commit it and push." if page else 'Next: ask your agent "what is decided now?". Then commit it all and push.']
+    lines += ["", "Next: commit it and push." if page else 'Next: ask your agent to "set up this repo". Review the decisions and summary before committing.']
     return "\n".join(lines)
 
 

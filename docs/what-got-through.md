@@ -89,3 +89,13 @@ Read this only when kp has failed, or let something through. What kp is and why 
 - **Why it got through:** Curate was the first place that needed them.
 - **Decision:** `setup/` keeps the machine up to date, `command.py` calls it in one place, and curate has no part in it.
 - **Caught by:** test: `test_curate_knows_nothing_of_the_skills`
+
+## 12. The installer pointed to a retired command
+
+On 2026-12-31, the installer still suggested `kp adopt` after the dispatcher removed it. The setup tests checked that kp worked but skipped the last line. Direct people to the menu on both first install and update. Restore also suggested a read-only status question to build a missing page after ds-skills #6. It now asks for setup. See `test_installer_recommends_the_menu` and `test_a_repository_made_some_other_way_takes_it_over`.
+
+## 13. A marker could pass without a summary
+
+On 2026-12-31 a higher number, or a marker change without a new claim, passed the hook. An edit to an existing decision also passed with the old page. The old test itself repaired a refusal by changing only the number.
+
+Require the exact number and citations in the committed page, including all current-format decisions still in force or proposed. Compare the decisions at the last page update with the pushed tree. Have the agent check each statement against its sources. See `test_the_hook_refuses_a_page_that_is_behind`, `test_the_hook_checks_the_committed_sources_and_the_page_together` and `test_the_hook_checks_proposals_and_quoted_names`.
