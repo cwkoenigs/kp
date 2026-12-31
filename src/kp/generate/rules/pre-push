@@ -1,18 +1,141 @@
 #!/bin/sh
-# Before a push: is docs/now.md written from the newest decision in each commit that goes out? Asks no model and changes nothing.
-zero=0000000000000000000000000000000000000000
+# Check each committed ref tip. Never read the checkout, prompt a model or fetch objects.
+export GIT_NO_LAZY_FETCH=1
+export LC_ALL=C
+
+refuse() {
+    printf 'Not pushed: %s in %s.\n' "$1" "$ref" >&2
+    echo 'Use the {{command}} skill to reread the ADRs, check each summary line against its sources and commit docs/now.md. Then push again.' >&2
+    [ -z "$2" ] || printf '%s\n' "$2" >&2
+    exit 1
+}
+
+# Read by object ID so spaces and Git-quoted filenames never become shell arguments.
+list_records() {
+    while read -r number oid; do
+        words=$(git cat-file blob "$oid") || return 1
+        status=$(printf '%s\n' "$words" | awk '
+            NR == 1 && /^# ADR-[0-9]+:/ { current = 1 }
+            NR == 1 && /^---[[:space:]]*$/ { header = 1; next }
+            header && /^---[[:space:]]*$/ { header = 0 }
+            header && /^status:/ { print tolower($2); exit }
+            /^## Status[[:space:]]*$/ { section = 1; next }
+            section && NF { print (current ? "current-" : "") tolower($1); exit }
+        ') || return 1
+        # In the current format a fully replaced record is explicitly superseded.
+        # An older accepted record can be historical without saying so in its status.
+        case "$status" in current-accepted|current-proposed) coverage=required ;; *) coverage=optional ;; esac
+        status=${status#current-}
+        case "$status" in
+            proposed|'"proposed"'|"'proposed'") status=proposed ;;
+            superseded|'"superseded"'|"'superseded'") status=superseded ;;
+            *) status=other ;;
+        esac
+        printf '%s %s %s\n' "$number" "$status" "$coverage"
+    done
+}
+
+# Refuse what is wrong, never how it is worded: a page behind the records, a source that does not exist, a decision that is left out,
+# a proposal told as settled, a replaced decision told as current. The sources of a line are in its last brackets, the main one first:
+# (012, partly 004), (006, replaced in part by 009) or ([012](adr/012-tea.md)). Older pages can begin a proposal with its number.
+# The awk of macOS takes no line break in -v, so the records come in the environment.
+check_page() {
+    RECORDS="$records" awk '
+        function fail(message) { print message; bad = 1; exit 1 }
+        function marker_error() {
+            fail("docs/now.md is written up to ADR none, and docs/adr has " file[newest] ". Include up to ADR " file[newest] " in the opening line")
+        }
+        function main_source(id, n) {
+            n = id + 0
+            if (!(n in file)) fail("unknown source ADR " id)
+            if (part == "open") return
+            if (superseded[n]) fail("ADR " id " is superseded")
+            if (part == "proposal" && !proposed[n]) return            # a part of it can be open, but what holds needs a line of its own
+            if (part == "" && proposed[n]) fail("ADR " id " belongs under Not confirmed yet")
+            cited[n] = 1
+        }
+        # A number among other words can be anything, so only one that stands alone has to be a record.
+        function other_source(words, n) {
+            if (words ~ /^[0-9]+$/ && !(words + 0 in file)) fail("unknown source ADR " words)
+            while (match(words, /[0-9]+/)) {
+                n = substr(words, RSTART, RLENGTH) + 0
+                if (RLENGTH > 2 && n in file && part != "open") cited[n] = 1
+                words = substr(words, RSTART + RLENGTH)
+            }
+        }
+        BEGIN {
+            count = split(ENVIRON["RECORDS"], rows, "\n")
+            for (i = 1; i <= count; i++) {
+                split(rows[i], fields, " ")
+                n = fields[1] + 0
+                if (n in file) fail("duplicate ADR number " fields[1])
+                file[n] = fields[1]
+                required[n] = (fields[3] == "required")
+                proposed[n] = (fields[2] == "proposed")
+                superseded[n] = (fields[2] == "superseded")
+                if (i == 1 || n > newest) newest = n
+            }
+        }
+        /^[[:space:]]*$/ { next }
+        !opened && /^# / && !/up to ADR / { next }
+        !opened {
+            opened = 1
+            if (!match($0, /(^|[[:space:]])up to ADR [0-9]+([[:space:]]|[.]([[:space:]]|$)|$)/)) marker_error()
+            upto = substr($0, RSTART, RLENGTH)
+            sub(/^.*ADR /, "", upto)
+            sub(/[^0-9].*$/, "", upto)
+            if (upto + 0 != newest) fail("docs/now.md is written up to ADR " upto ", and docs/adr has " file[newest])
+            if (gsub(/up to ADR [0-9]+/, "&") != 1) fail("ambiguous ADR marker")
+            next
+        }
+        /up to ADR [0-9]+/ { fail("duplicate ADR marker") }
+        /^## / { part = ($0 ~ /^## (Only proposed|Not confirmed yet)[[:space:]]*$/) ? "proposal" : ($0 ~ /^## Not decided[[:space:]]*$/) ? "open" : ""; next }
+        {
+            gsub(/\]\([^()]*\)/, "]")
+            gsub(/[][`*]/, "")
+            if (!match($0, /[(][^()]+[)][.]?[[:space:]]*$/)) {
+                if (part == "proposal" && /^- [0-9]+[[:space:]]+[^[:space:]]/) main_source($2)
+                next
+            }
+            list = substr($0, RSTART + 1)
+            sub(/[)].*/, "", list)
+            size = split(list, ids, /[[:space:]]*[,;][[:space:]]*/)
+            for (j = 1; j <= size; j++) {
+                sub(/^(partly )?(ADR[- ])?/, "", ids[j])
+                if (j == 1 && ids[j] ~ /^[0-9][0-9][0-9]+$/) main_source(ids[j])
+                else other_source(ids[j])
+            }
+        }
+        END {
+            if (bad) exit 1
+            if (!opened) marker_error()
+            if (!cited[newest] && !superseded[newest]) fail("docs/now.md needs a line citing ADR " file[newest])
+            for (n in required)
+                if (required[n] && !cited[n]) fail("docs/now.md needs a line citing ADR " file[n])
+        }
+    '
+}
+
 while read -r ref sha far_ref far_sha; do
-    [ "$sha" = "$zero" ] && continue
-    newest=$(git ls-tree --name-only "$sha" docs/adr/ 2>/dev/null | sed -n 's|^docs/adr/\([0-9][0-9]*\)-[^/]*\.md$|\1|p' | sort -n | tail -1)
-    [ -z "$newest" ] && continue
-    upto=$(git show "$sha:docs/now.md" 2>/dev/null | sed -n 's/.*up to ADR \([0-9][0-9]*\).*/\1/p' | head -1)
-    if [ -z "$upto" ] || [ "$(expr "$upto" + 0)" -lt "$(expr "$newest" + 0)" ]; then
-        cat >&2 <<END
-Not pushed: docs/now.md in $ref is written up to ADR ${upto:-none}, and docs/adr has $newest.
-Ask your agent to read every decision and write docs/now.md again (the {{command}} skill says how), commit it, and push again.
-To push all the same: git push --no-verify
-END
-        exit 1
-    fi
+    case "$sha" in *[!0]*) ;; *) continue ;; esac  # deletion
+    object=$(git cat-file -t "$sha^{}" 2>/dev/null) || refuse "cannot read the pushed object"
+    [ "$object" = commit ] || continue  # a tag can refer to a blob or tree
+    tip=$(git rev-parse --verify "$sha^{tree}" 2>/dev/null) || refuse "cannot read the pushed tree"
+    tree=$(git -c core.quotePath=false ls-tree "$tip" docs/adr/) || refuse "cannot read docs/adr"
+    files=$(printf '%s\n' "$tree" | awk '
+        { path = $0; sub(/^[^\t]*\t"?docs\/adr\//, "", path); sub(/"$/, "", path) }
+        $2 == "blob" && path ~ /^[0-9]+-[^\/]+\.md$/ { split(path, parts, "-"); print parts[1], $3 }
+    ') || refuse "cannot list decisions"
+    [ -n "$files" ] || continue
+    records=$(printf '%s\n' "$files" | list_records) || refuse "cannot read a decision"
+    page=$(git cat-file blob "$tip:docs/now.md" 2>/dev/null) || page=""
+    problem=$(printf '%s\n' "$page" | check_page) || refuse "${problem:-cannot check docs/now.md}"
+
+    # An unchanged page can still cite the right numbers after an edit to an old ADR.
+    written=$(git rev-list -1 "$sha" -- docs/now.md) || refuse "cannot find the summary commit"
+    [ -n "$written" ] || refuse "cannot find the summary commit"
+    before=$(git rev-parse --verify "$written:docs/adr" 2>/dev/null) || refuse "no ADRs at the last summary update"
+    now=$(git rev-parse --verify "$tip:docs/adr") || refuse "cannot read the ADR tree"
+    [ "$before" = "$now" ] || refuse "docs/adr changed since the last update to docs/now.md" "If the page is still right as it is, put the time after the date in its first line and commit that."
 done
 exit 0

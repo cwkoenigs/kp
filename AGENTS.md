@@ -2,7 +2,7 @@
 
 Read `docs/now.md` first: what is decided now, rewritten whole from `docs/adr/` by an agent with the `kp` skill. From 2026-12-28 kp no longer curates; the files in `docs/now/` and `docs/history.md` are from before. Until 2026-12-23 the system was called `core`: `docs/trials/` still says so, and means `kp`. The details are in the file with that number in `docs/adr/`.
 
-- kp makes projects and keeps their skills and rules for agents up to date. It never asks a model. Keeping the decisions is the skill's work: an agent reads every ADR and writes `docs/now.md` again, whole. The push check in `generate/rules/pre-push` is plain shell: it refuses a push while `docs/now.md` is written up to an older number than the newest ADR.
+- kp makes projects and keeps their skills and rules for agents up to date. It never asks a model. Keeping the decisions is the skill's work: an agent reads every ADR and writes `docs/now.md` again, whole. The push check in `generate/rules/pre-push` is plain shell: it checks the exact opening number, citations, proposal placement and freshness against committed ADRs. Review each claim against its sources and check for omitted decisions before committing.
 - `main` is the one command, `kp`. `command.py` first looks whether the skills and a project's rules for agents are up to date, then hands over. Nothing else does that.
 - `setup/` puts kp and its skills on a machine and updates them: `install.py`, `skills.py`, `guidance.py`.
 - The skills are in the repository `ds-skills`, except `kp-from-scratch`, which tests this one. When a skill may rely on something new here, raise `VERSION` in `src/kp/__init__.py`.
@@ -13,6 +13,6 @@ Read `docs/now.md` first: what is decided now, rewritten whole from `docs/adr/` 
 - The system's name is the folder `src/kp`. Nothing else in `src/` may spell it out. `HANDOFF.md` says what else a new name touches, what is not proven, and what comes next.
 - Every command ends with 0 for yes, 1 for no, 2 for could not tell. A second run changes nothing. When something gets through, add a test and an entry in `docs/what-got-through.md`.
 - Standard library only, and Python 3.9 or later.
-- Write a decision as a new file in `docs/adr/`, with `status`, `kind`, `date` and `changes` at the top, in one of the two forms of the skill `kp`, then write `docs/now.md` again from every file there, as the skill says.
+- Before the last commit, write up the changes with the `kp` skill. Use its current ADR template for each lasting decision and append user-visible changes and decisions to `docs/log.md`. When an ADR changes, reread every record and rewrite `docs/now.md`. Check the sources, omissions and proposal status before committing.
 - `docs/trials/` has what happened when new agents used kp for real. Read it only when you plan another trial.
 - Run `tests/run_all.sh` before a commit. After one that touches install, create, a template or the push check, also run the pattern in `skills/kp-from-scratch/SKILL.md`: it tests the last commit in a clean space.

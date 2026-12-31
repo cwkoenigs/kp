@@ -20,7 +20,7 @@ It takes about 20 seconds and tests kp at its **last commit**, so commit first. 
 ## What it does
 
 1. Clones kp into an empty space with its own home folder, runs `./install`, and checks that `kp` and the skills are that copy.
-2. For every type: creates a project, commits, pushes to a local repository, adds a decision, sees the push refused because `docs/now.md` is behind, brings its number up to date, and pushes again.
+2. For every type: creates a project, commits, pushes to a local repository, adds a decision, sees the push refused because `docs/now.md` is behind, checks that changing only the number still fails, then cites the new decision and pushes again.
 3. Notes every file, folder and link with its contents, mode and time, and what Git holds.
 4. Does every step again. A second create has to leave the project as it is. There is no new decision.
 5. Compares, counts the requests, and checks that this Mac's own `kp` is as it was.

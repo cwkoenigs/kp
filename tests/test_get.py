@@ -41,6 +41,12 @@ class Get(unittest.TestCase):
         found = subprocess.run(["sh", "-c", f". {self.profile}; kp version"], env=self.env, capture_output=True, text=True); self.assertEqual(found.returncode, 0, found.stderr)
         self.assertNotIn("new terminal", self.get(PATH=f"{self.env['PATH']}:{self.home}/.local/bin"))
 
+    def test_installer_recommends_the_menu(self):
+        for _ in range(2):
+            said = self.get()
+            self.assertIn("type:  kp ", said)
+            self.assertNotIn("kp adopt", said)
+
     def test_it_updates(self):
         self.get(); (self.work / "new.txt").write_text("x"); self.commit(); self.get(); self.assertTrue((self.kp / "new.txt").exists())
 

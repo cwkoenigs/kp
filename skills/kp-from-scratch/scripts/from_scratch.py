@@ -24,15 +24,42 @@ from pathlib import Path
 
 KP = Path(__file__).resolve().parents[3]
 README = "\nA line that a person wrote.\n"
-DECISION = """# 90. Tests use unittest
+DECISION = """# ADR-090: Tests use unittest
 
 ## Status
 
 accepted
 
+Supersedes: ADR-004
+
+## Date
+
+2026-12-31
+
+## Context
+
+The test runner changes while the test folder stays the same.
+
+## Options considered
+
+1. Keep pytest.
+2. Choose unittest from the standard library.
+
 ## Decision
 
-Tests run with unittest from the standard library.
+Run the tests in `tests/` with unittest.
+
+## Consequences
+
+The test folder from ADR-004 still applies.
+
+## Validation
+
+Check the runner and folder in the summary.
+
+## Review date
+
+None set.
 """
 # A stand-in for the model, which kp should never call: each call is counted.
 STANDIN = """#!/usr/bin/env python3
@@ -136,14 +163,14 @@ def project(space: Space, kind: str, again: bool) -> None:
         if git("status", "--porcelain"):
             git("commit", "-qm", words)
 
-    def push(good: bool, when: str) -> None:
+    def push(good: bool, when: str, reason: str = "") -> None:
         done = space.attempt("git", "push", "-q", "origin", "main", at=at)
         has, head = space.run("git", "for-each-ref", "--format=%(objectname)", "refs/heads/main", at=far).strip(), git("rev-parse", "HEAD")
         if good:
             space.must(done.returncode == 0 and has == head, f"{name}: the push {when} did not arrive: {done.stderr.strip()[-300:]}")
         else:
             space.must(done.returncode != 0 and has != head, f"{name}: the push {when} went through")
-            space.must("docs/adr has 090" in done.stderr, f"{name}: the push {when} was not refused because of docs/now.md: {done.stderr.strip()[-300:]}")
+            space.must(reason and reason in done.stderr, f"{name}: the push {when} was not refused because of docs/now.md: {done.stderr.strip()[-300:]}")
 
     made = space.attempt("kp", "create", at, "--type", kind, at=space.home)
     if again:
@@ -159,10 +186,15 @@ def project(space: Space, kind: str, again: bool) -> None:
     if not again:
         (at / "docs/adr/090-tests-use-unittest.md").write_text(DECISION, encoding="utf-8")
         commit("Decide")
-        push(False, "of a decision that docs/now.md does not have yet")
+        push(False, "of a decision that docs/now.md does not have yet", "docs/adr has 090")
         page = at / "docs/now.md"                           # what the agent does, as far as the check can tell
         page.write_text(re.sub(r"up to ADR \d+", "up to ADR 090", page.read_text(encoding="utf-8")), encoding="utf-8")
-        commit("Write docs/now.md again")
+        commit("Change only the number")
+        push(False, "with just a new number", "line citing ADR 090")
+        page.write_text(page.read_text(encoding="utf-8").replace(
+            "- Tests use pytest. (004)", "- Run the tests in `tests/` with unittest. (090, partly 004)"
+        ), encoding="utf-8")
+        commit("Summarize the new decision and the part that still holds")
     push(True, "after docs/now.md was written again")
 
 def one_pass(space: Space, kinds: list, again: bool) -> None:
