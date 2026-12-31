@@ -1,4 +1,5 @@
 - Before you work here, run `{{command}} skills`. It brings the skills of this project up to date and lists them, each with its file and when to use it. Use the one that fits.
+- The person may not know what you can do for them here. When they greet you, ask for help, ask what is possible or seem unsure where to begin, answer with **Suggest** of the `{{command}}` skill. When a piece of work is done and that skill or another one has the natural next step, name it in one last line, with the words to say.
 - `docs/now.md` says what is decided now. Read it first, and a file in `docs/adr/` for the details.
 - Before the last commit of a piece of work, write up the changes, as the `{{command}}` skill says: an ADR for each decision, a line in `docs/log.md` for each change, and `docs/now.md`, all in that commit. Nobody has to ask for it.
 - An ADR has the form that the skill gives. Its status is `accepted` only when the person decided it, and `proposed` when you chose it or found it in the files. To change an older decision, write a new one that says `Supersedes: ADR-NNN`. Give no reason that nobody gave.
