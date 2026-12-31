@@ -13,7 +13,7 @@ from pathlib import Path
 from .. import NAME, VERSION, model
 from ..create.command import checked_name, surroundings, works
 from ..generate.render import kinds
-from .projects import above, every, git, kind, note, others, plain, short, stands
+from .projects import above, every, git, kind, note, others, plain, short, stands, suggested
 from .screen import Quit, Row, asked, choose, paint
 
 PROGRAM = Path(__file__).resolve().parents[3] / "main"
@@ -95,7 +95,8 @@ def in_project(folder: Path) -> Path | None:
     note(folder)
     while True:
         state = stands(folder)
-        rows = [Row(("agent", name), f"Open in {model.PROGRAMS[name][0]}", "say what to build or change", "Work") for name in agents()]
+        rows = [Row(("agent", agents()[0], words), label, why, f"What you can do here, with {model.PROGRAMS[agents()[0]][0]}") for label, why, words in (suggested(folder) if agents() else [])]
+        rows += [Row(("agent", name), f"Open in {model.PROGRAMS[name][0]}", "say what to build or change", "Work") for name in agents()]
         rows += [Row(("editor", name), f"Open in {EDITORS[name][0]}", "", "Work") for name in EDITORS if launch(name) and not inside(folder)]
         rows += [Row("terminal", "Open a terminal here", "type exit to come back", "Work")]
         rows += [Row("now", "What holds now", "as your agent last wrote it from docs/adr", "Decisions")] if (folder / PAGE).is_file() else []
@@ -197,9 +198,9 @@ def server(folder: Path, words: str = "Make an empty repository there, without a
     pause()
 
 
-def opened(folder: Path, what: str, name: str) -> None:
-    """Start an agent or an editor in the project. An agent keeps the terminal until the person leaves it."""
-    words = launch(name) if what == "editor" else [name]
+def opened(folder: Path, what: str, name: str, *request: str) -> None:
+    """Start an agent or an editor in the project, an agent with a first request when there is one. It keeps the terminal until the person leaves it."""
+    words = launch(name) if what == "editor" else [name, *request]
     print(paint(f"$ cd {shlex.quote(short(folder))} && {shlex.join(words)}", "dim"), flush=True)
     if subprocess.run(words, cwd=folder).returncode:
         pause()
