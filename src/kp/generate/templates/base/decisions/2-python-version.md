@@ -1,13 +1,17 @@
----
-status: accepted
-kind: choice
-date: {{today}}
-sets:
-  python: "{{python_minor}}"
----
+# ADR-{{number}}: Python {{python_minor}}
 
-# {{number}}. Python {{python_minor}}
+## Status
 
-## Why
+accepted
+
+## Date
+
+{{today}}
+
+## Context
 
 One version keeps every machine alike.
+
+## Decision
+
+The project runs on Python {{python_minor}}. `.python-version` and `pyproject.toml` both say so.

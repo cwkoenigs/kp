@@ -1,14 +1,17 @@
----
-status: accepted
-kind: choice
-date: {{today}}
-sets:
-  tests: pytest
-  test-folder: tests
----
+# ADR-{{number}}: Tests use pytest
 
-# {{number}}. Tests use pytest
+## Status
 
-## Why
+accepted
+
+## Date
+
+{{today}}
+
+## Context
 
 One command shows that the project works before anything is changed.
+
+## Decision
+
+Tests are in `tests/` and run with `uv run pytest`.

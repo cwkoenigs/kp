@@ -55,8 +55,8 @@ def decisions(kind: str) -> list[tuple[str, str, str]]:
 
 def numbered(texts: list[tuple[str, str]]) -> dict[str, str]:
     """docs/adr/NNN-name.md for each (name, text), in order, and a first docs/now.md that lists them by title."""
-    files = {f"docs/adr/{n:03d}-{name}.md": text.replace("{{number}}", str(n)) for n, (name, text) in enumerate(texts, 1)}
-    titles = [re.search(r"^# (?:\d+\.\s*)?(.+)$", text, re.M) for text in files.values()]
+    files = {f"docs/adr/{n:03d}-{name}.md": text.replace("{{number}}", f"{n:03d}") for n, (name, text) in enumerate(texts, 1)}
+    titles = [re.search(r"^# (?:ADR-\d+:\s*)?(.+)$", text, re.M) for text in files.values()]
     lines = [f"- {t[1].strip() if t else name}. ({n:03d})" for n, (t, (name, _)) in enumerate(zip(titles, texts), 1)]
     return {**files, "docs/now.md": f"# What is decided now\n\nRewritten whole from docs/adr up to ADR {len(texts):03d} on {date.today().isoformat()}. "
                                      "The files there are the record; this page is only a summary of them.\n\n## First choices\n\n" + "\n".join(lines) + "\n"}

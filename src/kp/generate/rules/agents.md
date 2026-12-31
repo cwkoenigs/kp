@@ -1,4 +1,5 @@
-- Before you work here, run `{{command}} skills`. It brings the skills of this project up to date and lists them, each with its file and when to use it. Use the one that fits, above all when something was decided or changed, or somebody asks what is decided now.
-- `docs/now.md` says what is decided now. It is a summary, rewritten whole from every file in `docs/adr/` each time; the files there are the record. Read it first, and a file in `docs/adr/` for the details.
-- A decision is a new file in `docs/adr/`, with the next number, that says what holds now. Leave older files alone: a later one wins where they disagree. The status is `accepted` only when the person decided it, and `proposed` when you only found it in the code. Give no reason that nobody gave.
-- After a new decision, read every file in `docs/adr/` and write `docs/now.md` again from nothing, as the skill says. A push is refused while `docs/now.md` is written up to an older number than the newest file there.
+- Before you work here, run `{{command}} skills`. It brings the skills of this project up to date and lists them, each with its file and when to use it. Use the one that fits.
+- `docs/now.md` says what is decided now. Read it first, and a file in `docs/adr/` for the details.
+- Before the last commit of a piece of work, write up the changes, as the `{{command}}` skill says: an ADR for each decision, a line in `docs/log.md` for each change, and `docs/now.md`, all in that commit. Nobody has to ask for it.
+- An ADR has the form that the skill gives. Its status is `accepted` only when the person decided it, and `proposed` when you chose it or found it in the files. To change an older decision, write a new one that says `Supersedes: ADR-NNN`. Give no reason that nobody gave.
+- A push is refused while `docs/now.md` is written up to an older number than the newest file in `docs/adr/`.

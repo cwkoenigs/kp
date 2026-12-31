@@ -68,9 +68,9 @@ class Files(Base):
             with self.subTest(kind):
                 at = self.top / f"b-{kind}"; self.create(at, kind, "--no-install", "--no-git"); adrs = sorted((at / "docs/adr").glob("*.md"))
                 self.assertGreaterEqual(len(adrs), 5); self.assertEqual([a.name[:3] for a in adrs], [f"{n:03d}" for n in range(1, len(adrs) + 1)])
-                self.assertTrue(all("status: accepted" in a.read_text() and "{{" not in a.read_text() for a in adrs))
+                self.assertTrue(all("## Status\n\naccepted\n" in a.read_text() and "{{" not in a.read_text() for a in adrs))
                 self.assertEqual([p for p in self.files(at) if p.startswith(("docs/now", "docs/history"))], ["docs/now.md"]); self.assertIn(f"up to ADR {len(adrs):03d} on ", (at / "docs/now.md").read_text())
-                self.assertIn("write `docs/now.md` again from nothing", (at / "AGENTS.md").read_text())
+                self.assertIn("write up the changes", (at / "AGENTS.md").read_text())
 
     def test_each_type_has_the_decisions_of_its_own_layers(self):
         plain = {p for p in render.render("x", "base", "3.12") if p.startswith("docs/adr/")}
@@ -138,11 +138,11 @@ class Rules(Base):
 
     def test_a_change_to_what_a_project_carries_gets_a_new_number(self):
         """After a change to a file in generate/rules that projects carry, raise REVISION and put the new pair here. Then a project says that its own are older, and an older kp does not undo them."""
-        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (4, "cbac5f906a23"))
+        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (5, "00f277d5d895"))
 
     def test_an_edit_is_shown_and_restored_only_when_asked(self):
         self.assertIn("are as this program writes them", self.kp("guidance")); agents = self.at / "AGENTS.md"; stub = self.at / ".github/copilot-instructions.md"
-        agents.write_text(agents.read_text().replace("A decision is a new file", "Do as you like") + "- My own rule.\n"); stub.write_text(stub.read_text() + "And more.\n"); was = self.files(self.at)
+        agents.write_text(agents.read_text().replace("An ADR has the form", "Do as you like") + "- My own rule.\n"); stub.write_text(stub.read_text() + "And more.\n"); was = self.files(self.at)
         for words, code in ((("skills",), None),):                                                                     # said in one line, and no reason to stop
             said = self.kp(*words, code=code); self.assertEqual(said.count(f"The rules for agents differ from what this {NAME} writes"), 1); self.assertIn("AGENTS.md", said)
         said = self.kp("guidance", code=1); self.assertIn("-And more.", said); self.assertIn("Do as you like", said); self.assertNotIn("My own rule", said); self.assertEqual(self.files(self.at), was)
