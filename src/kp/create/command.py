@@ -98,7 +98,7 @@ def finish(dest: Path, steps: list) -> int:
     if failed:
         print("The files are in place. When that is solved, run the same command again: it does only what is missing.", file=sys.stderr)
         return 2
-    print(f'Next: open your agent in that folder and say what you want to build. Say "{NAME}" to see what else it can do for you.')
+    print(f"Next: cd {shlex.quote(str(dest))} && {NAME}   It shows what you can do there, and starts it for you.")
     return 0
 
 

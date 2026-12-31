@@ -180,7 +180,7 @@ class Again(Base):
         self.create("a", "python-cli"); at = self.top / "a"
         (at / "README.md").write_text("mine"); (at / "src/a/cli.py").unlink(); (at / "notes.txt").write_text("mine"); self.git(at, "add", "README.md"); was = self.state(at)
         for words in (("--type", "python-cli"), ()):
-            done = self.create("a", None, *words); self.assertIn("is already there, type python-cli. Nothing was changed.", done.stdout); self.assertIn('Say "kp" to see', done.stdout); self.assertEqual(self.state(at), was)
+            done = self.create("a", None, *words); self.assertIn("is already there, type python-cli. Nothing was changed.", done.stdout); self.assertIn(f"&& {NAME}   It shows what you can do", done.stdout); self.assertEqual(self.state(at), was)
         self.assertIn("Nothing is missing", self.create("a", "python-cli", "--dry-run").stdout); self.assertEqual(self.state(at), was)
 
     def test_a_first_run_that_was_cut_short_is_finished(self):

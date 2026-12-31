@@ -53,7 +53,7 @@ main() {
     case $said in *"works without them"*) echo "The skills for your agent could not be fetched yet. kp works without them. To try again later:  kp setup";; esac
     case $said in *"No agent was found"*) echo "Claude Code, Codex and Cortex Code were not found. Install one of them, and run:  kp setup";; esac
     "$bin/kp" version | sed 's/\. .*/ is ready./'
-    echo "Next: ${new:+open a new terminal, }open your agent in the folder of a project and say \"kp\". It tells you what you can do there."
+    echo "Next: ${new:+open a new terminal, }go to the folder of a project and type:  kp   It shows what you can do there, and starts it for you."
     exit $done
 }
 
