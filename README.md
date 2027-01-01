@@ -80,10 +80,10 @@ The project rules tell your agent to write up changes before the last commit. Yo
 
 1. Review the commits, diffs and new files since the last update to `docs/now.md`. Include decisions from the conversation and skip anything already recorded.
 2. Identify lasting choices someone needs to know to work here. A visible feature can need just a log entry. Choosing how to store its data can warrant an architecture decision record (ADR).
-3. Add one file per decision, using the next free number, such as `docs/adr/008-test-folder.md`. Follow the skill's ADR template. Use `accepted` for a documented human decision and `proposed` otherwise. Name any replaced decision with `Supersedes: ADR-004`, explain what survives and change only the old status if it is fully superseded.
+3. Add one file per decision, using the next free number, such as `docs/adr/008-test-folder.md`. Follow the skill's ADR template. The status is `accepted`, and the decision holds until a later one replaces it. Use `proposed` when nothing uses it yet and nobody decided it, or when an agent's own choice would replace an older decision. Say under Context who chose it. Name any replaced decision with `Supersedes: ADR-004`, explain what survives and change only the old status if it is fully superseded.
 4. Append a line to `docs/log.md` for each new ADR and other user-visible change. Projects with a changelog or version tags also get an entry under `[Unreleased]`.
 5. When an ADR changes, read **all** the records in order and rewrite `docs/now.md` from scratch. Later decisions win where they conflict. Group surviving rules by topic. Keep proposals under **Not confirmed yet** and open questions under **Not decided**.
-6. Check that the log and page cover every new decision. Compare each claim, exception and number to its sources. Look for omissions and proposals presented as settled. Review the diff and confirm only the proposals you decided. Keep the write-up in the same commit as the work.
+6. Check that the log and page cover every new decision. Compare each claim, exception and number to its sources. Look for omissions and proposals presented as settled. Review the diff. The report marks the agent's own choices, so that you can change one. Keep the write-up in the same commit as the work.
 
 **“Where are we?”** and **“What is decided now?”** give read-only answers. The menu's **What holds now** displays the saved page. To rebuild it, ask the agent to **“check the decisions.”**
 

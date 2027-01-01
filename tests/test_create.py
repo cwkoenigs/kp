@@ -138,7 +138,7 @@ class Rules(Base):
 
     def test_a_change_to_what_a_project_carries_gets_a_new_number(self):
         """After a change to a file in generate/rules that projects carry, raise REVISION and put the new pair here. Then a project says that its own are older, and an older kp does not undo them."""
-        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (7, "27e386f8ca42"))
+        self.assertEqual((rules.REVISION, hashlib.sha256(repr([*rules.files().items(), rules.section()]).encode()).hexdigest()[:12]), (8, "78f8bdd3c47c"))
 
     def test_an_edit_is_shown_and_restored_only_when_asked(self):
         self.assertIn("are as this program writes them", self.kp("guidance")); agents = self.at / "AGENTS.md"; stub = self.at / ".github/copilot-instructions.md"

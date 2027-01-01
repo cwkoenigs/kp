@@ -1,6 +1,6 @@
 # What is decided now
 
-Rewritten whole from docs/adr up to ADR 020 on 2026-12-31. The numbered ADRs are the record.
+Rewritten whole from docs/adr up to ADR 021 on 2027-01-01. The numbered ADRs are the record.
 
 ## Project and installation
 
@@ -20,7 +20,9 @@ Rewritten whole from docs/adr up to ADR 020 on 2026-12-31. The numbered ADRs are
 
 ## Decisions and review
 
-- Before the last commit, ask the agent to write up the changes. Use the skill’s single ADR template and number each new decision. Only documented human decisions are accepted. (020)
+- Before the last commit, ask the agent to write up the changes. Use the skill’s single ADR template and number each new decision. (020)
+- A decision that is written down is accepted and holds until a later one replaces it. It is proposed only when nothing uses it yet and the person did not decide it, or when an agent's own choice would replace an older decision. (021)
+- The record says under Context who chose it, and the report marks the agent's own choices. (021)
 - Name replaced decisions with `Supersedes: ADR-NNN`. Say what survives. For a fully replaced record in the new format, change only the old Status word to `superseded`. (020)
 - Append decisions and other user-visible changes to `docs/log.md`. Update the changelog where versions ship. (020)
 - When a decision changes, the agent reads every ADR in order and rewrites this page. Later decisions prevail where they conflict. Cite surviving parts, omit fully replaced rules and separate proposals from accepted decisions. (020)
